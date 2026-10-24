@@ -1,7 +1,6 @@
 package agent
 
 import com.google.gson.GsonBuilder
-import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.Strictness
@@ -20,12 +19,7 @@ fun obj(text: String): JsonObject = JsonReader(StringReader(text)).use { reader 
     value.asJsonObject
 }
 fun sha(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-fun canonical(value: JsonElement): String = when {
-    value.isJsonObject -> value.asJsonObject.entrySet().sortedBy { it.key }.joinToString(",", "{", "}") { json.toJson(it.key) + ":" + canonical(it.value) }
-    value.isJsonArray -> value.asJsonArray.joinToString(",", "[", "]") { canonical(it) }
-    else -> value.toString()
-}
-fun sameArguments(a: String, b: String): Boolean = try { canonical(obj(a)) == canonical(obj(b)) } catch (_: Exception) { a == b }
+fun sameArguments(a: String, b: String): Boolean = try { obj(a) == obj(b) } catch (_: Exception) { a == b }
 fun utf8Prefix(text: String, limit: Int): String {
     val bytes = text.toByteArray(UTF_8)
     if (bytes.size <= limit) return text

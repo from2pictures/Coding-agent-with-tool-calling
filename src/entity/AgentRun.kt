@@ -29,32 +29,23 @@ data class AgentRun(
     @Transient var savedMessages: Int = 0
 )
 
-data class Limits(val modelRequests: Int = 30, val toolCalls: Int = 100, val sideEffects: Int = 30, val resultBytes: Int = 262144)
-data class Budget(var modelRequests: Int = 0, var toolCalls: Int = 0, var sideEffects: Int = 0, var resultBytes: Int = 0)
-data class ProposedCall(val id: String = "", val name: String = "", val arguments: String = "{}")
-data class Message(val role: String = "", val content: String = "", val calls: List<ProposedCall> = emptyList(), val callId: String? = null)
-data class Attempt(var state: String = "STARTED", val reservedBytes: Int = 0, var result: ToolResult? = null)
-data class Call(
-    val request: ProposedCall = ProposedCall(), val taskId: String? = null,
-    var state: String = "QUEUED", var approved: Boolean = false,
-    val attempts: MutableList<Attempt> = mutableListOf(), var result: ToolResult? = null,
-    var before: Map<String, FileImage>? = null
+data class Limits(
+    val modelRequests: Int = 30,
+    val toolCalls: Int = 100,
+    val sideEffects: Int = 30,
+    val resultBytes: Int = 262144
 )
-data class ToolResult(
-    val ok: Boolean = true, var output: String = "", var stderr: String = "",
-    val exitCode: Int? = null, var truncated: Boolean = false,
-    val facts: MutableMap<String, String> = linkedMapOf(), var stdout: String? = null
+data class Budget(
+    var modelRequests: Int = 0,
+    var toolCalls: Int = 0,
+    var sideEffects: Int = 0,
+    var resultBytes: Int = 0
 )
-data class Plan(
-    val goal: String = "", val steps: List<Task> = emptyList(),
-    val risks: List<String> = emptyList(), val assumptions: List<String> = emptyList(),
-    val acceptance: String = ""
+data class FileImage(
+    val content: String = "",
+    val hash: String = ""
 )
-data class Task(
-    val id: String = "", val description: String = "", val dependencies: List<String> = emptyList(),
-    val tools: List<String> = emptyList(), val check: Check = Check(),
-    var done: Boolean = false, var evidence: String? = null
+data class Change(
+    val before: FileImage? = null,
+    var after: FileImage? = null
 )
-data class Check(val kind: String = "", val path: String = "")
-data class FileImage(val content: String = "", val hash: String = "")
-data class Change(val before: FileImage? = null, var after: FileImage? = null)

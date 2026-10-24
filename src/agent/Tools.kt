@@ -4,11 +4,8 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import entity.ProposedCall
 import entity.ToolResult
-import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 data class ToolSpec(val name: String, val description: String, val schema: JsonObject)
 
@@ -116,48 +113,14 @@ object Tools {
         val builder = ProcessBuilder("/bin/bash", "--noprofile", "--norc", "-c", "exec $command").directory(cwd.toFile())
         builder.environment().clear()
         builder.environment().putAll(mapOf("PATH" to "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "PYTHONDONTWRITEBYTECODE" to "1", "PYTHONIOENCODING" to "utf-8", "LC_ALL" to "C"))
-        val process = builder.start()
-        process.outputStream.close()
-        val pool = Executors.newFixedThreadPool(2) { Thread(it, "bash-output").apply { isDaemon = true } }
-        val lock = Any()
-        var remaining = capacity
-        var truncated = false
-        fun drain(input: java.io.InputStream) = pool.submit<String> {
-            val output = ByteArrayOutputStream()
-            input.use {
-                val buffer = ByteArray(4096)
-                while (true) {
-                    val count = it.read(buffer)
-                    if (count < 0) break
-                    synchronized(lock) {
-                        val keep = minOf(count, remaining)
-                        output.write(buffer, 0, keep)
-                        remaining -= keep
-                        if (keep < count) truncated = true
-                    }
-                }
-            }
-            output.toString(Charsets.UTF_8)
-        }
-        val stdout = drain(process.inputStream)
-        val stderr = drain(process.errorStream)
-        try {
-            val finished = process.waitFor(policy.config.timeoutSeconds, TimeUnit.SECONDS)
-            if (!finished) {
-                process.descendants().forEach { it.destroyForcibly() }
-                process.destroyForcibly()
-                process.waitFor(5, TimeUnit.SECONDS)
-            }
-            val out = stdout.get(5, TimeUnit.SECONDS)
-            val err = stderr.get(5, TimeUnit.SECONDS)
-            val exit = if (finished) process.exitValue() else 124
-            return ToolResult(exit == 0, "", if (finished) err else "$err\nCommand timed out", exit, truncated,
-                linkedMapOf("command" to command, "cwd" to policy.root.relativize(cwd).toString().ifEmpty { "." }), stdout = out)
-        } finally {
-            process.descendants().forEach { it.destroyForcibly() }
-            if (process.isAlive) process.destroyForcibly()
-            process.inputStream.close(); process.errorStream.close()
-            pool.shutdownNow()
-        }
+        val result = runProcess(builder, policy.config.timeoutSeconds, capacity)
+        return ToolResult(
+            ok = result.exitCode == 0,
+            stdout = result.stdout,
+            stderr = if (result.timedOut) result.stderr + "\nCommand timed out" else result.stderr,
+            exitCode = result.exitCode,
+            truncated = result.truncated,
+            facts = linkedMapOf("command" to command, "cwd" to policy.root.relativize(cwd).toString().ifEmpty { "." })
+        )
     }
 }

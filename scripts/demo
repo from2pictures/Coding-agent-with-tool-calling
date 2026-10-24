@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+mkdir -p .local
+demo_dir=$(mktemp -d "$PWD/.local/demo.XXXXXX")
+cp workspace/test_order.py "$demo_dir/test_order.py"
+printf 'def calculate_total(prices: list[float], discount_percent: float) -> float:\n    return sum(prices) - discount_percent\n' > "$demo_dir/order.py"
+printf 'учебная папка: %s\n' "$demo_dir"
+exec ./agent start --workspace "$demo_dir" --task 'исправь расчёт итоговой стоимости заказа, чтобы тесты проходили. тесты не меняй. сам найди нужные файлы, внеси исправление и запусти тесты.' --mode safe --plan "$@"

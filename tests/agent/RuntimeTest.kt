@@ -91,6 +91,24 @@ class RuntimeTest {
         assertEquals(tests, Files.readString(workspace().resolve("test_order.py")))
     }
 
+    @Test fun `direct answer stops without changing files or claiming a verified code fix`() {
+        val rt = runtime(listOf(Message("assistant", "привет")))
+        val run = rt.create("скажи привет", workspace(), config(), ExecutionMode.AUTO, false)
+        val finished = rt.drive(run.id.toString())
+        assertEquals(RunStatus.ANSWERED, finished.status)
+        assertEquals("привет", finished.note)
+        assertNull(finished.plan)
+        assertTrue(finished.calls.isEmpty())
+        assertEquals(1, finished.spent.modelRequests)
+        assertEquals(broken, Files.readString(workspace().resolve("order.py")))
+        assertEquals(RunStatus.ANSWERED, rt.drive(run.id.toString()).status)
+        val premature = runtime(listOf(Message("assistant", "Code fixed and tests passed")))
+        val unverified = premature.drive(create(premature))
+        assertEquals(RunStatus.ANSWERED, unverified.status)
+        assertNotEquals(RunStatus.COMPLETED, unverified.status)
+        assertTrue(unverified.journal.isEmpty())
+    }
+
     @Test fun `model can discover evidence id and recover from using a task number`() {
         val output = mutableListOf<String>()
         val readId = "call-" + java.util.UUID.randomUUID()
@@ -146,7 +164,11 @@ class RuntimeTest {
 
     @Test fun `safe approves writing and Bash separately and refusal becomes tool result`() {
         val rt = runtime(happyReplies()); val id = create(rt, ExecutionMode.SAFE, true)
+        val wrongState = assertFailsWith<IllegalArgumentException> { rt.decideAction(id, true) }
+        assertTrue(wrongState.message.orEmpty().contains("./agent resume $id"))
+        assertEquals(RunStatus.RUNNING, store.load(id).status)
         rt.drive(id); rt.decidePlan(id, true)
+        assertEquals("", store.load(id).note)
         val first = rt.drive(id)
         assertEquals(RunStatus.WAITING_ACTION, first.status)
         assertEquals("write", first.pending.first().id)
@@ -159,6 +181,69 @@ class RuntimeTest {
         assertFalse(result(denied, "bash").ok)
         assertTrue(denied.messages.last().content.contains("Do not run tests yet"))
         assertEquals("bash", denied.messages.last().callId)
+        assertEquals("", denied.note)
+    }
+
+    @Test fun `model only sees tools of current task and final response needs no tools`() {
+        val replies = happyReplies().toMutableList()
+        replies[0] = plan(task("inspect", "file_read", tools = listOf("read_file")),
+            task(deps = listOf("inspect"), tools = listOf("write_file")),
+            task("verify", "tests_passed", ".", listOf("fix"), listOf("Bash")))
+        val expected = mapOf(0 to setOf("read_file", "list_files", "submit_plan"),
+            1 to setOf("read_file", "finish_task"), 3 to setOf("write_file", "finish_task"),
+            5 to setOf("Bash", "finish_task"), 7 to emptySet())
+        val rt = AgentRuntime(store, Model { history, tools ->
+            val index = history.count { it.role == "assistant" }
+            expected[index]?.let { assertEquals(it, tools.map { tool -> tool.name }.toSet()) }
+            replies[index]
+        }, output = {})
+        val run = rt.drive(create(rt))
+        assertEquals(RunStatus.COMPLETED, run.status)
+        assertEquals(fixed, Files.readString(workspace().resolve("order.py")))
+    }
+
+    @Test fun `wrong file evidence is explained and repeated writes pause without spending remaining budget`() {
+        val replies = listOf(plan(task(path = "demo.txt")),
+            reply(call("write-1", "write_file", "path" to "other.txt", "content" to "hello")),
+            finish("wrong-file", "write-1"),
+            reply(call("write-2", "write_file", "path" to "other.txt", "content" to "hello")),
+            reply(call("write-3", "write_file", "path" to "other.txt", "content" to "hello")),
+            reply(call("write-4", "write_file", "path" to "other.txt", "content" to "hello")),
+            reply(call("write-correct", "write_file", "path" to "demo.txt", "content" to "hello")),
+            finish("done", "write-correct"), Message("assistant", "done"))
+        val rt = runtime(replies); val id = create(rt)
+        val paused = rt.drive(id)
+        assertEquals(RunStatus.WAITING_MODEL, paused.status)
+        assertEquals(6, paused.spent.modelRequests)
+        assertFalse(paused.plan!!.steps.single().done)
+        assertFalse(Files.exists(workspace().resolve("demo.txt")))
+        assertTrue(result(paused, "wrong-file").output.contains("demo.txt"))
+        assertTrue(result(paused, "wrong-file").output.contains("other.txt"))
+        assertEquals(RunStatus.COMPLETED, rt.drive(id).status)
+    }
+
+    @Test fun `temporary model failure can resume without resetting budget or history`() {
+        var requests = 0
+        val rt = AgentRuntime(store, Model { _, _ ->
+            if (requests++ == 0) throw ModelRequestException("http 429", true)
+            Message("assistant", "привет")
+        }, output = {})
+        val id = rt.create("скажи привет", workspace(), config(), ExecutionMode.AUTO, false).id.toString()
+        assertEquals(RunStatus.WAITING_MODEL, rt.drive(id).status)
+        assertEquals(1, store.load(id).spent.modelRequests)
+        val finished = rt.drive(id)
+        assertEquals(RunStatus.ANSWERED, finished.status)
+        assertEquals(2, finished.spent.modelRequests)
+        assertTrue(finished.calls.isEmpty())
+        assertEquals("привет", finished.note)
+        val legacy = store.load(id)
+        legacy.status = RunStatus.FAILED
+        legacy.phase = domain.RunPhase.PLANNING
+        legacy.note = "Model request failed: Incomplete or refused model response"
+        store.save(legacy)
+        val resumed = rt.drive(id)
+        assertEquals(RunStatus.ANSWERED, resumed.status)
+        assertEquals(3, resumed.spent.modelRequests)
     }
 
     @Test fun `policy and schema are rechecked after approval`() {
@@ -205,7 +290,8 @@ class RuntimeTest {
 
     @Test fun `duplicate tool ids never execute twice and changed arguments are protocol error`() {
         val write = call("write", "write_file", "path" to "order.py", "content" to fixed)
-        val rt = runtime(listOf(plan(task()), reply(write, write,
+        val reordered = call("write", "write_file", "content" to fixed, "path" to "order.py")
+        val rt = runtime(listOf(plan(task()), reply(write, reordered,
             call("write", "delete_file", "path" to "order.py")), finish("done", "write"), Message("assistant", "Done")))
         val run = rt.drive(create(rt))
         assertEquals(RunStatus.COMPLETED, run.status)

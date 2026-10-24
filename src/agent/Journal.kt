@@ -44,15 +44,8 @@ class Journal(private val policy: Policy) {
     }
 
     fun restore(run: AgentRun) {
+        preflightRollback(run)
         val changes = run.journal.filterValues { it.before != it.after }
-        changes.forEach { (name, change) ->
-            val path = policy.path(name, true)
-            val actual = if (Files.exists(path)) sha(Files.readAllBytes(path)) else null
-            val expected = change.after?.hash
-            val alreadyRestored = run.status == domain.RunStatus.ROLLING_BACK && actual == change.before?.hash
-            require(actual == expected || alreadyRestored) { "Rollback conflict: $name" }
-            require(Files.isDirectory(path.parent)) { "Missing parent directory: $name" }
-        }
         changes.forEach { (name, change) ->
             val path = policy.path(name, true)
             if (change.before == null) Files.deleteIfExists(path)
