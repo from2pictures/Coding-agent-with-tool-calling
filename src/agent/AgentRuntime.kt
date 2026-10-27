@@ -14,6 +14,7 @@ class AgentRuntime(
     private val fault: (String, ProposedCall) -> Unit = { _, _ -> },
     private val output: (String) -> Unit = ::println
 ) {
+    // создаёт запуск, сохраняет исходные файлы, задачу пользователя и первые сообщения.
     fun create(task: String, workspace: Path, policyFile: Path, mode: ExecutionMode, planMode: Boolean, limits: Limits = Limits()): AgentRun {
         require(task.isNotBlank())
         require(listOf(limits.modelRequests, limits.toolCalls, limits.sideEffects, limits.resultBytes).all { it >= 0 })
@@ -27,6 +28,7 @@ class AgentRuntime(
         return run
     }
 
+    // продолжает запуск, по очереди запрашивая модель и выполняя предложенные действия.
     fun drive(id: String): AgentRun {
         val run = store.load(id)
         if (run.status in setOf(RunStatus.CONFLICT, RunStatus.WAITING_MODEL) ||
@@ -43,6 +45,7 @@ class AgentRuntime(
         return run
     }
 
+    // проверяет бюджет, передаёт модели историю и доступные инструменты, принимает ответ.
     private fun askModel(run: AgentRun) {
         if (run.spent.modelRequests >= run.limits.modelRequests) {
             exhaust(run, "modelRequests")
@@ -68,6 +71,7 @@ class AgentRuntime(
         acceptReply(run, reply)
     }
 
+    // сохраняет ответ модели, добавляет действия в очередь или завершает запуск.
     private fun acceptReply(run: AgentRun, reply: Message) {
         require(reply.role == "assistant") { "Model must return assistant message" }
         run.messages += reply
@@ -84,6 +88,7 @@ class AgentRuntime(
         }
     }
 
+    // проверяет бюджет всей пачки вызовов и сохраняет их в очередь.
     private fun acceptBatch(run: AgentRun, requests: List<ProposedCall>) {
         val newCalls = requests.distinctBy { it.id }.filter { proposal -> run.calls.none { it.request.id == proposal.id } }
         val effects = newCalls.count { Tools.sideEffect(it.name) }
@@ -110,6 +115,7 @@ class AgentRuntime(
         store.save(run)
     }
 
+    // проверяет и выполняет очередное действие, сохраняя начало попытки и результат.
     private fun executeNext(run: AgentRun) {
         val request = run.pending.first()
         val call = run.calls.first { it.request.id == request.id }
@@ -183,6 +189,7 @@ class AgentRuntime(
         report(run, request, fitted)
     }
 
+    // выполняет выбранный инструмент и записывает фактические изменения файлов в журнал.
     private fun executeTool(run: AgentRun, request: ProposedCall, policy: Policy, journal: Journal, capacity: Int): ToolResult? {
         val before = run.expectedTree
         var result = try {
@@ -209,13 +216,17 @@ class AgentRuntime(
         return result
     }
 
+    // вычисляет доступный размер ответа с учётом бюджета и оставшейся очереди.
     private fun capacity(run: AgentRun, policy: Policy) = minOf(policy.config.maxOutputBytes,
         run.limits.resultBytes - run.spent.resultBytes - (run.pending.size - 1).coerceAtLeast(0) * 1024)
+    // подсчитывает размер результата инструмента в байтах после преобразования в json.
     private fun resultSize(result: ToolResult) = json.toJson(result).toByteArray().size
+    // добавляет результат инструмента в историю сообщений и удаляет ожидающий вызов.
     private fun appendResult(run: AgentRun, request: ProposedCall, result: ToolResult) {
         run.messages += Message("tool", json.toJson(result), callId = request.id)
         check(run.pending.removeAt(0) == request)
     }
+    // возвращает сохранённый результат или ошибку без повторного выполнения самого инструмента.
     private fun emitWithoutExecution(run: AgentRun, request: ProposedCall, call: Call?, result: ToolResult) {
         val cap = capacity(run, policy(run))
         if (cap < 1024) {
@@ -233,17 +244,20 @@ class AgentRuntime(
         report(run, request, fitted)
     }
 
+    // показывает результат действия: ошибку, список задач или сообщение об успехе.
     private fun report(run: AgentRun, request: ProposedCall, result: ToolResult) {
         if (!result.ok) output("${request.name}: ошибка: ${result.output}")
         else if (request.name in setOf("submit_plan", "finish_task")) output(checklist(run))
         else output("${request.name}: готово")
     }
 
+    // находит последние успешные вызовы инструментов, которые относятся к текущей задаче.
     private fun evidenceCalls(run: AgentRun): List<Call> {
         val task = currentTask(run) ?: return emptyList()
         return run.calls.filter { it.taskId == task.id && it.state == CallState.DONE && it.result?.ok == true }.takeLast(8)
     }
 
+    // проверяет задачи и зависимости плана, затем сохраняет его для выполнения.
     private fun submitPlan(run: AgentRun, request: ProposedCall, policy: Policy): ToolResult {
         val plan = json.fromJson(request.arguments, Plan::class.java)
         val seen = mutableSetOf<String>()
@@ -271,6 +285,7 @@ class AgentRuntime(
         return ToolResult(output = if (run.requirePlanApproval) "Plan saved; waiting for user" else "Plan accepted; start the first task")
     }
 
+    // завершает текущую задачу только после проверки файла или результата тестов.
     private fun finishTask(run: AgentRun, request: ProposedCall, policy: Policy): ToolResult {
         val task = currentTask(run) ?: error("No runnable task")
         val evidenceId = obj(request.arguments)["evidence_call_id"].asString
@@ -303,6 +318,7 @@ class AgentRuntime(
         return ToolResult(output = "Task ${task.id} completed with evidence $evidenceId")
     }
 
+    // сохраняет решение пользователя по плану и разрешает выполнение либо перепланирование.
     fun decidePlan(id: String, approve: Boolean): AgentRun {
         val run = store.load(id)
         require(run.status == RunStatus.WAITING_PLAN) { "план не ожидает решения: ${run.status}. проверь ./agent status $id; после остановки используй ./agent resume $id" }
@@ -318,6 +334,7 @@ class AgentRuntime(
         return run
     }
 
+    // сохраняет разрешение на действие либо возвращает модели причину отказа пользователя.
     fun decideAction(id: String, approve: Boolean, reason: String = "User declined"): AgentRun {
         val run = store.load(id)
         require(run.status == RunStatus.WAITING_ACTION) { "нет действия для подтверждения: ${run.status}. после остановки используй ./agent resume $id" }
@@ -331,6 +348,7 @@ class AgentRuntime(
         return run
     }
 
+    // сравнивает текущие файлы с сохранёнными и показывает изменения после сбоя.
     fun recoveryDiff(id: String): String {
         val run = store.load(id)
         require(run.calls.any { it.state == CallState.STARTED }) { "No uncertain call" }
@@ -338,6 +356,7 @@ class AgentRuntime(
         return Journal.diff(Journal.changed(run.expectedTree, current).associateWith { Change(run.expectedTree[it], current[it]) }).ifEmpty { "No file changes detected" }
     }
 
+    // разрешает неопределённую попытку после сбоя согласно решению пользователя и бюджету.
     fun recover(id: String, decision: String, adopt: Boolean?): AgentRun {
         require(decision in setOf("retry", "fail", "abort"))
         val run = store.load(id)
@@ -374,6 +393,7 @@ class AgentRuntime(
         return run
     }
 
+    // проверяет отсутствие чужих правок, восстанавливает исходные файлы и сохраняет результат.
     fun rollback(id: String): AgentRun {
         val run = store.load(id)
         require(run.calls.none { it.state == CallState.STARTED }) { "Resolve uncertain call and attribute changes before rollback" }
@@ -391,6 +411,7 @@ class AgentRuntime(
         return run
     }
 
+    // записывает новое состояние запуска и пояснение к нему в базу.
     private fun saveStatus(run: AgentRun, status: RunStatus, note: String): AgentRun {
         run.status = status
         run.note = note
@@ -398,10 +419,14 @@ class AgentRuntime(
         return run
     }
 
+    // останавливает запуск при исчерпании бюджета и сохраняет причину этой остановки.
     private fun exhaust(run: AgentRun, why: String) = saveStatus(run, RunStatus.EXHAUSTED, "Budget exhausted: $why")
+    // загружает правила доступа к файлам и командам для текущего запуска.
     private fun policy(run: AgentRun) = Policy.load(run.workspaceRoot, run.policyPath)
+    // выбирает первую незавершённую задачу, у которой уже выполнены все зависимости.
     private fun currentTask(run: AgentRun): Task? = run.plan?.steps?.firstOrNull { task ->
         !task.done && task.dependencies.all { dep -> run.plan!!.steps.any { it.id == dep && it.done } }
     }
+    // показывает задачи плана списком, отмечая завершённые шаги и отсутствие плана.
     fun checklist(run: AgentRun): String = run.plan?.steps?.joinToString("\n") { "[${if (it.done) "x" else " "}] ${it.id}: ${it.description}" } ?: "[ ] Plan not yet submitted"
 }

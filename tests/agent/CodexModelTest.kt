@@ -11,6 +11,7 @@ import kotlin.test.*
 class CodexModelTest {
     @TempDir lateinit var temp: Path
 
+    // создаёт временную исполняемую программу, которая заменяет codex во время проверок.
     private fun executable(body: String): String {
         val script = temp.resolve("codex-test")
         Files.writeString(script, "#!/usr/bin/env python3\nimport json,sys,pathlib,os,time\n" + body.trimIndent() + "\n")
@@ -18,6 +19,7 @@ class CodexModelTest {
         return script.toString()
     }
 
+    // проверяет передачу истории и схем без ключей, сохраняя только предложения действий.
     @Test fun `process receives history and schemas without API credentials and returns proposals only`() {
         val captured = temp.resolve("captured.json")
         val binary = executable("""
@@ -50,6 +52,7 @@ class CodexModelTest {
         assertFalse(Files.exists(Path.of(sent["cwd"].asString)))
     }
 
+    // проверяет отклонение ошибки codex и попытки выполнения его собственных инструментов.
     @Test fun `failed turn and own Codex tools cannot masquerade as successful reply`() {
         for (event in listOf("""{"type":"turn.failed"}""",
             """{"type":"item.completed","item":{"type":"command_execution"}}""")) {
@@ -66,6 +69,7 @@ class CodexModelTest {
         }
     }
 
+    // проверяет отклонение неполного ответа json и неуспешного завершения процесса codex.
     @Test fun `incomplete JSON and nonzero exit are rejected`() {
         for (exit in listOf(0, 7)) {
             val binary = executable("""
@@ -81,6 +85,7 @@ class CodexModelTest {
         }
     }
 
+    // проверяет остановку зависшего процесса codex и возможность повторного запроса модели.
     @Test fun `timeout stops the child process and preserves a retryable failure`() {
         val pid = temp.resolve("pid")
         val binary = executable("""
@@ -97,6 +102,7 @@ class CodexModelTest {
         assertFalse(child.map { it.isAlive }.orElse(false))
     }
 
+    // проверяет, что обрезанный вывод процесса не принимается за полный ответ модели.
     @Test fun `truncated process output cannot be accepted as a complete model response`() {
         val binary = executable("""
             args=sys.argv[1:]

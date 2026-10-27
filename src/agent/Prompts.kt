@@ -17,6 +17,7 @@ object Prompts {
             Never claim tests passed unless Bash returned exitCode 0. Bash is unavailable before plan approval.
         """.trimIndent())
 
+    // составляет сообщение модели о текущей задаче, успешных действиях, правилах и бюджете.
     fun context(run: AgentRun, task: Task?, evidence: List<Call>, policy: PolicyConfig): Message {
         return Message("system", "Runtime phase=${run.phase}; current task=${task?.let { json.toJson(it) } ?: "none"}; " +
                 "successful calls for current task=${json.toJson(evidence.map { mapOf("id" to it.request.id, "tool" to it.request.name, "path" to it.result?.facts?.get("path")) })}; " +

@@ -8,6 +8,7 @@ import java.net.InetSocketAddress
 import kotlin.test.*
 
 class ChatModelTest {
+    // проверяет понятные ошибки api, скрытие ключа и отсутствие пустого списка инструментов.
     @Test fun `HTTP errors are actionable secrets are hidden and empty tools are omitted`() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         var status = 429
@@ -33,6 +34,7 @@ class ChatModelTest {
         } finally { server.stop(0) }
     }
 
+    // проверяет отказ от неполного ответа модели и возможность повторения временной ошибки.
     @Test fun `truncated model answer is rejected with its finish reason`() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         var reason = "length"
@@ -56,6 +58,7 @@ class ChatModelTest {
         } finally { server.stop(0) }
     }
 
+    // проверяет передачу схем и идентификаторов инструментов, а также получение нескольких вызовов.
     @Test fun `HTTP adapter sends schemas and matching tool ids and accepts multiple calls`() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         var request = ""

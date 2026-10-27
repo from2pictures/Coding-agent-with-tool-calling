@@ -19,8 +19,10 @@ class MongoIntegrationTest {
     @TempDir lateinit var temp: Path
     private val uri = System.getenv("MONGODB_TEST_URI")
     private val database = "coding_agent_test_" + UUID.randomUUID().toString().replace("-", "")
+    // удаляет временную базу mongodb после теста, освобождая созданные тестовые данные.
     @AfterEach fun cleanup() { MongoClients.create(uri).use { it.getDatabase(database).drop() } }
 
+    // создаёт учебную копию проекта и сохраняет новый запуск в тестовом хранилище.
     private fun create(store: Store): AgentRun {
         val workspace = Files.createDirectories(temp.resolve("workspace"))
         Files.copy(Path.of("workspace/order.py"), workspace.resolve("order.py"))
@@ -30,6 +32,7 @@ class MongoIntegrationTest {
         return AgentRuntime(store, ScriptModel(Path.of("examples/demo.json")), output = {}).create("Fix order", workspace, policy, ExecutionMode.AUTO, false)
     }
 
+    // проверяет отдельное хранение сообщений, продолжение запуска, просмотр изменений и откат.
     @Test fun `real MongoDB stores messages separately and supports resume diff rollback`() {
         val id: String
         val original = Files.readString(Path.of("workspace/order.py"))
@@ -57,6 +60,7 @@ class MongoIntegrationTest {
         }
     }
 
+    // проверяет отмену всей записи при ошибке сохранения сообщений и конфликте версий.
     @Test fun `real transaction rolls back state when inserting messages fails`() {
         MongoStore(uri, database).use { store ->
             val run = create(store)
@@ -75,6 +79,7 @@ class MongoIntegrationTest {
     }
 
     private class Crash : Error()
+    // проверяет восстановление после сбоя записи при повторном подключении к mongodb.
     @Test fun `Mongo survives uncertain write and reopening the store`() {
         val id: String
         var spent = ""

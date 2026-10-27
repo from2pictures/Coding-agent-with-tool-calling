@@ -13,9 +13,11 @@ data class ProcessOutput(
     val timedOut: Boolean
 )
 
+// запускает процесс, собирает его вывод и ограничивает время работы и размер.
 fun runProcess(builder: ProcessBuilder, timeoutSeconds: Long, maxBytes: Int): ProcessOutput {
     val process = builder.start()
     process.outputStream.close()
+    // принудительно завершает запущенный процесс и его дочерние процессы при остановке.
     fun stop() {
         process.descendants().forEach { it.destroyForcibly() }
         if (process.isAlive) process.destroyForcibly()
@@ -28,6 +30,7 @@ fun runProcess(builder: ProcessBuilder, timeoutSeconds: Long, maxBytes: Int): Pr
     var remaining = maxBytes
     var truncated = false
 
+    // читает поток вывода в отдельном потоке, соблюдая общий предел размера.
     fun read(stream: InputStream) = readers.submit<String> {
         stream.use {
             val output = ByteArrayOutputStream()

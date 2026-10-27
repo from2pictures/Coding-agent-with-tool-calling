@@ -5,6 +5,7 @@ import com.mongodb.client.MongoClients
 import org.bson.Document
 import java.nio.file.Path
 
+// проверяет локальную mongodb, настраивает репликацию и дожидается готовности базы к работе.
 fun main(args: Array<String>) {
     require(args.size == 1) { "Expected project-local MongoDB data directory" }
     MongoClients.create("mongodb://127.0.0.1:27017/?directConnection=true&serverSelectionTimeoutMS=5000").use { client ->

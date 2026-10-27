@@ -12,7 +12,10 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 
-fun interface Model { fun reply(messages: List<Message>, tools: List<ToolSpec>): Message }
+fun interface Model {
+    // описывает получение ответа модели по истории сообщений и доступным инструментам.
+    fun reply(messages: List<Message>, tools: List<ToolSpec>): Message
+}
 class ModelRequestException(message: String, val retryable: Boolean) : RuntimeException(message)
 
 class ChatModel(
@@ -21,6 +24,7 @@ class ChatModel(
     private val model: String = System.getenv("OPENAI_MODEL") ?: "qwen3:4b"
 ) : Model {
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build()
+    // отправляет историю в совместимый api и преобразует ответ в сообщение.
     override fun reply(messages: List<Message>, tools: List<ToolSpec>): Message {
         val body = linkedMapOf<String, Any>("model" to model, "messages" to messages.map(::apiMessage))
         if (tools.isNotEmpty()) {
@@ -54,6 +58,7 @@ class ChatModel(
         return Message("assistant", answer["content"]?.takeUnless { it.isJsonNull }?.asString ?: "", calls)
     }
 
+    // преобразует внутреннее сообщение в формат api, сохраняя связи вызовов инструментов.
     private fun apiMessage(message: Message): Map<String, Any> {
         val result = linkedMapOf<String, Any>("role" to message.role, "content" to message.content)
         if (message.callId != null) result["tool_call_id"] = message.callId
@@ -67,6 +72,7 @@ class ChatModel(
 
 class ScriptModel(filename: Path) : Model {
     private val replies: List<Message> = json.fromJson(Files.readString(filename), object : TypeToken<List<Message>>() {}.type)
+    // возвращает очередной заранее подготовленный ответ по числу сообщений самой модели.
     override fun reply(messages: List<Message>, tools: List<ToolSpec>): Message =
         replies.getOrNull(messages.count { it.role == "assistant" }) ?: error("Script has no more model responses")
 }

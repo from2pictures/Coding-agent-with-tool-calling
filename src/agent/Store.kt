@@ -17,8 +17,11 @@ import org.bson.Document
 import java.util.concurrent.TimeUnit
 
 interface Store : AutoCloseable {
+    // описывает загрузку сохранённого запуска вместе с его историей по идентификатору.
     fun load(id: String): AgentRun
+    // описывает сохранение текущего состояния запуска и новых сообщений его истории.
     fun save(run: AgentRun)
+    // позволяет хранилищу освободить ресурсы при закрытии, ничего не делая по умолчанию.
     override fun close() {}
 }
 
@@ -36,6 +39,7 @@ class MongoStore(uri: String, database: String) : Store {
         messages.createIndex(ascending("runId", "sequence"), IndexOptions().unique(true))
     }
 
+    // загружает состояние запуска и сообщения из mongodb в одной транзакции.
     override fun load(id: String): AgentRun = client.startSession().use { session ->
         session.withTransaction({
             val document = runs.find(session, eq("_id", id)).first() ?: error("Unknown run_id: $id")
@@ -47,6 +51,7 @@ class MongoStore(uri: String, database: String) : Store {
         }, transaction)
     }
 
+    // атомарно сохраняет состояние запуска и новые сообщения, проверяя версию записи.
     override fun save(run: AgentRun) {
         val nextRevision = run.revision + 1
         val payload = json.toJsonTree(run).asJsonObject.apply { addProperty("revision", nextRevision) }.toString()
@@ -69,5 +74,6 @@ class MongoStore(uri: String, database: String) : Store {
         run.savedMessages = run.messages.size
     }
 
+    // закрывает соединения клиента mongodb и освобождает используемые им сетевые ресурсы.
     override fun close() = client.close()
 }

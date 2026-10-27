@@ -27,6 +27,7 @@ class Policy(val root: Path, val config: PolicyConfig) {
         require(config.maxFileBytes in 1..524288 && config.maxWorkspaceBytes in 1..1048576)
     }
 
+    // проверяет, что папка из правил находится внутри проекта и не содержит ссылок.
     private fun directory(raw: String): Path {
         val p = Path.of(raw)
         val target = (if (p.isAbsolute) p else root.resolve(p)).normalize()
@@ -35,6 +36,7 @@ class Policy(val root: Path, val config: PolicyConfig) {
         return target
     }
 
+    // преобразует относительный путь в путь внутри проекта, запрещая выход наружу.
     private fun relative(raw: String): Path {
         val p = Path.of(raw)
         require(raw.isNotBlank() && raw.length <= 512 && !p.isAbsolute && '\\' !in raw && p.none { it.toString() == ".." }) {
@@ -43,6 +45,7 @@ class Policy(val root: Path, val config: PolicyConfig) {
         return root.resolve(p).normalize().also { require(it.startsWith(root)) }
     }
 
+    // проверяет отсутствие символических ссылок на каждом участке пути внутри проекта.
     private fun noLinks(target: Path) {
         var cursor = root
         require(root.toRealPath() == root) { "Workspace root changed" }
@@ -53,8 +56,11 @@ class Policy(val root: Path, val config: PolicyConfig) {
         if (Files.exists(target, NOFOLLOW_LINKS)) require(target.toRealPath().startsWith(root))
     }
 
+    // проверяет, что путь входит в разрешённые папки и исключён из запрещённых.
     fun visible(target: Path): Boolean = target.startsWith(root) && allow.any(target::startsWith) && deny.none(target::startsWith)
+    // разрешает обход папки, если через неё можно добраться до доступных файлов.
     fun mayTraverse(target: Path): Boolean = deny.none(target::startsWith) && allow.any { target.startsWith(it) || it.startsWith(target) }
+    // проверяет путь, доступ к нему и защиту файла от записи.
     fun path(raw: String, writing: Boolean = false): Path {
         val target = relative(raw)
         noLinks(target)
@@ -66,12 +72,14 @@ class Policy(val root: Path, val config: PolicyConfig) {
         return target
     }
 
+    // проверяет команду целиком по правилам доступа и списку поддерживаемых вариантов.
     fun command(command: String) {
         require(command !in config.commands.deny && command in config.commands.allow) { "Command denied by policy: $command" }
         require(command == "pwd" || command.matches(Regex("sleep [0-9]{1,3}")) ||
             command.matches(Regex("python3? (?:-B )?-m unittest(?: -v)?"))) { "Unsupported Bash syntax or arguments" }
     }
 
+    // проверяет имя инструмента, аргументы, пути, команду и допустимость действия сейчас.
     fun validate(run: AgentRun, call: ProposedCall) {
         val args = Tools.validate(call)
         if (run.phase == RunPhase.PLANNING) require(call.name in setOf("list_files", "read_file", "submit_plan")) {
@@ -92,10 +100,12 @@ class Policy(val root: Path, val config: PolicyConfig) {
         }
     }
 
+    // определяет, нужно ли подтверждение пользователя для инструмента в выбранном режиме.
     fun approval(run: AgentRun, name: String): Boolean = name == "delete_file" ||
         (run.mode == ExecutionMode.SAFE && Tools.sideEffect(name))
 
     companion object {
+        // читает правила из файла вне рабочей папки и создаёт проверяющий объект.
         fun load(workspace: String, filename: String): Policy {
             val root = Path.of(workspace).toAbsolutePath().normalize()
             require(Files.isDirectory(root) && root.toRealPath() == root) { "Use the canonical workspace path" }

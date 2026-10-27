@@ -47,6 +47,7 @@ private class Arguments(args: Array<String>) {
 }
 
 
+// показывает состояние запуска, бюджет, задачи и команду для следующего шага.
 private fun summary(run: AgentRun, runtime: AgentRuntime) {
     println("run_id=${run.id} phase=${run.phase} status=${run.status}")
     println("budget=${json.toJson(run.spent)} / ${json.toJson(run.limits)}")
@@ -67,6 +68,7 @@ private fun summary(run: AgentRun, runtime: AgentRuntime) {
     if (run.status in setOf(domain.RunStatus.FAILED, domain.RunStatus.EXHAUSTED)) exitProcess(1)
 }
 
+// читает настройки, открывает базу данных и обрабатывает выбранную команду пользователя.
 fun main(raw: Array<String>) {
     if (raw.isEmpty() || raw[0] in setOf("help", "--help", "-h")) {
         println(HELP)
@@ -82,6 +84,7 @@ fun main(raw: Array<String>) {
     }
 }
 
+// выбирает модель и вызывает нужное действие по аргументам команды пользователя.
 private fun executeCommand(args: Arguments, store: Store) {
     val command = args.positional.first()
     require(command in setOf("start", "status", "resume", "plan", "action", "recover", "recovery-diff", "diff", "rollback")) { "Unknown command: $command" }
@@ -138,6 +141,7 @@ private fun executeCommand(args: Arguments, store: Store) {
     }
 }
 
+// блокирует рабочую папку, чтобы два процесса одновременно не изменяли файлы.
 private fun withWorkspaceLock(workspace: Path, policy: Path, action: () -> Unit) {
     val directory = policy.parent.resolve(".agent-locks")
     require(!directory.startsWith(workspace)) { "Lock directory must be outside workspace" }

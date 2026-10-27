@@ -12,12 +12,14 @@ import kotlin.test.*
 class MemoryStore : Store {
     private val states = mutableMapOf<String, String>()
     private val history = mutableMapOf<String, List<String>>()
+    // восстанавливает сохранённое состояние и историю запуска из памяти для выполнения тестов.
     override fun load(id: String): AgentRun {
         val run = json.fromJson(states.getValue(id), AgentRun::class.java)
         run.messages = history.getValue(id).map { json.fromJson(it, Message::class.java) }.toMutableList()
         run.savedMessages = run.messages.size
         return run
     }
+    // сохраняет копию запуска в памяти, проверяя версию и обновляя историю сообщений.
     override fun save(run: AgentRun) {
         val old = states[run.id.toString()]?.let { json.fromJson(it, AgentRun::class.java) }
         check((old?.revision ?: -1) == run.revision) { "Stale revision" }
@@ -33,6 +35,7 @@ class RuntimeTest {
     private val store = MemoryStore()
     private val broken = "def calculate_total(prices: list[float], discount_percent: float) -> float:\n    return sum(prices) - discount_percent\n"
     private val fixed = "def calculate_total(prices: list[float], discount_percent: float) -> float:\n    if not 0 <= discount_percent <= 100:\n        raise ValueError()\n    return sum(prices) * (1 - discount_percent / 100)\n"
+    // создаёт временный учебный проект с ошибкой, тестами и запрещённой папкой.
     private fun workspace(): Path {
         val root = temp.resolve("workspace")
         if (!Files.exists(root)) {
@@ -43,28 +46,38 @@ class RuntimeTest {
         }
         return root.toRealPath()
     }
+    // записывает тестовые правила доступа с заданными ограничениями времени и вывода.
     private fun config(timeout: Long = 3, output: Int = 16384): Path {
         val p = temp.resolve("policy.json")
         Files.writeString(p, json.toJson(PolicyConfig(Rules(listOf("python3 -m unittest -v", "pwd", "sleep 2"), listOf("rm -rf .")),
             Rules(listOf("."), listOf("private")), timeoutSeconds = timeout, maxOutputBytes = output)))
         return p
     }
+    // создаёт предложение вызова инструмента, преобразуя переданные пары аргументов в json.
     private fun call(id: String, name: String, vararg args: Pair<String, String>) = ProposedCall(id, name, json.toJson(mapOf(*args)))
+    // создаёт ответ модели, содержащий переданный список предложенных вызовов доступных инструментов.
     private fun reply(vararg calls: ProposedCall) = Message("assistant", calls = calls.toList())
+    // создаёт предложение завершить задачу по идентификатору успешного вызова нужного инструмента.
     private fun finish(id: String, evidence: String) = reply(call(id, "finish_task", "evidence_call_id" to evidence))
+    // создаёт задачу плана с заданными зависимостями, инструментами и способом проверки.
     private fun task(id: String = "fix", kind: String = "file_written", path: String = "order.py", deps: List<String> = emptyList(), tools: List<String> = listOf("write_file", "read_file", "Bash", "delete_file")) =
         Task(id, "Task $id", deps, tools, Check(kind, path))
+    // создаёт предложение плана, исключая служебные поля состояния из его аргументов.
     private fun plan(vararg tasks: Task): Message {
         val p = json.toJsonTree(Plan("Fix order", tasks.toList(), listOf("Test gaps"), listOf("Percent discount"), "Tests pass")).asJsonObject
         p.getAsJsonArray("steps").forEach { it.asJsonObject.remove("done"); it.asJsonObject.remove("evidence") }
         return reply(ProposedCall("plan", "submit_plan", p.toString()))
     }
+    // создаёт агент с готовыми ответами модели и управляемой имитацией сбоев.
     private fun runtime(replies: List<Message>, fault: (String, ProposedCall) -> Unit = { _, _ -> }): AgentRuntime = AgentRuntime(store, Model { messages, _ ->
         replies.getOrNull(messages.count { it.role == "assistant" }) ?: error("End of test script")
     }, fault, {})
+    // создаёт тестовый запуск с выбранными режимом, подтверждением плана и бюджетом.
     private fun create(rt: AgentRuntime, mode: ExecutionMode = ExecutionMode.AUTO, planMode: Boolean = false, limits: Limits = Limits()): String =
         rt.create("Fix total, preserve tests", workspace(), config(), mode, planMode, limits).id.toString()
+    // находит сохранённый результат вызова инструмента по его идентификатору внутри запуска.
     private fun result(run: AgentRun, id: String) = run.calls.single { it.request.id == id }.result!!
+    // готовит последовательность ответов модели для чтения, исправления кода и проверки тестами.
     private fun happyReplies() = listOf(
         plan(task("inspect", "file_read"), task(deps = listOf("inspect")), task("verify", "tests_passed", ".", listOf("fix"))),
         reply(call("read", "read_file", "path" to "order.py"), call("tests", "read_file", "path" to "test_order.py")),
@@ -73,6 +86,7 @@ class RuntimeTest {
         finish("done-bash", "bash"), Message("assistant", "Fixed and tested")
     )
 
+    // проверяет исправление через bash, неизменность тестов и откат после загрузки состояния.
     @Test fun `end to end uses Bash leaves tests unchanged and rolls back after reload`() {
         val rt = runtime(happyReplies()); val id = create(rt)
         val tests = Files.readString(workspace().resolve("test_order.py"))
@@ -91,6 +105,7 @@ class RuntimeTest {
         assertEquals(tests, Files.readString(workspace().resolve("test_order.py")))
     }
 
+    // проверяет прямой ответ без изменения файлов и без подтверждения исправления кода.
     @Test fun `direct answer stops without changing files or claiming a verified code fix`() {
         val rt = runtime(listOf(Message("assistant", "привет")))
         val run = rt.create("скажи привет", workspace(), config(), ExecutionMode.AUTO, false)
@@ -109,6 +124,7 @@ class RuntimeTest {
         assertTrue(unverified.journal.isEmpty())
     }
 
+    // проверяет получение идентификатора доказательства и исправление ошибки выбора вызова моделью.
     @Test fun `model can discover evidence id and recover from using a task number`() {
         val output = mutableListOf<String>()
         val readId = "call-" + java.util.UUID.randomUUID()
@@ -139,6 +155,7 @@ class RuntimeTest {
         assertEquals(1, output.count { it.startsWith("[ ]") })
     }
 
+    // проверяет запрет записи и команд до явного подтверждения предложенного плана пользователем.
     @Test fun `plan mode forbids all side effects including Bash until approval`() {
         val replies = listOf(reply(call("bad-write", "write_file", "path" to "order.py", "content" to fixed),
             call("bad-bash", "Bash", "command" to "pwd", "cwd" to ".")), *happyReplies().toTypedArray())
@@ -155,6 +172,7 @@ class RuntimeTest {
         assertTrue(done.spent.modelRequests > requests)
     }
 
+    // проверяет сохранение истории и возврат к планированию после отказа пользователя.
     @Test fun `rejected plan stays in planning and preserves history`() {
         val rt = runtime(listOf(plan(task()))); val id = create(rt, planMode = true)
         rt.drive(id); val run = rt.decidePlan(id, false)
@@ -162,6 +180,7 @@ class RuntimeTest {
         assertTrue(store.load(id).messages.last().content.contains("Plan rejected"))
     }
 
+    // проверяет отдельные подтверждения записи и bash, а также передачу отказа модели.
     @Test fun `safe approves writing and Bash separately and refusal becomes tool result`() {
         val rt = runtime(happyReplies()); val id = create(rt, ExecutionMode.SAFE, true)
         val wrongState = assertFailsWith<IllegalArgumentException> { rt.decideAction(id, true) }
@@ -184,6 +203,7 @@ class RuntimeTest {
         assertEquals("", denied.note)
     }
 
+    // проверяет доступность инструментов текущей задачи и отсутствие инструментов при завершении.
     @Test fun `model only sees tools of current task and final response needs no tools`() {
         val replies = happyReplies().toMutableList()
         replies[0] = plan(task("inspect", "file_read", tools = listOf("read_file")),
@@ -202,6 +222,7 @@ class RuntimeTest {
         assertEquals(fixed, Files.readString(workspace().resolve("order.py")))
     }
 
+    // проверяет объяснение неверного доказательства и остановку повторяющихся записей для сохранения бюджета.
     @Test fun `wrong file evidence is explained and repeated writes pause without spending remaining budget`() {
         val replies = listOf(plan(task(path = "demo.txt")),
             reply(call("write-1", "write_file", "path" to "other.txt", "content" to "hello")),
@@ -222,6 +243,7 @@ class RuntimeTest {
         assertEquals(RunStatus.COMPLETED, rt.drive(id).status)
     }
 
+    // проверяет продолжение после временной ошибки модели с сохранением истории и бюджета.
     @Test fun `temporary model failure can resume without resetting budget or history`() {
         var requests = 0
         val rt = AgentRuntime(store, Model { _, _ ->
@@ -246,6 +268,7 @@ class RuntimeTest {
         assertEquals(3, resumed.spent.modelRequests)
     }
 
+    // проверяет повторную проверку правил и аргументов после получения подтверждения пользователя.
     @Test fun `policy and schema are rechecked after approval`() {
         val rt = runtime(happyReplies()); val id = create(rt, ExecutionMode.SAFE)
         rt.drive(id); rt.decideAction(id, true)
@@ -255,6 +278,7 @@ class RuntimeTest {
         assertEquals(broken, Files.readString(workspace().resolve("order.py")))
     }
 
+    // проверяет запрет опасных команд, закрытых папок, выхода наружу и изменения тестов.
     @Test fun `policy denies command directory traversal symlink and protected tests`() {
         val root = workspace(); val p = Policy.load(root.toString(), config().toString())
         p.command("python3 -m unittest -v")
@@ -279,6 +303,7 @@ class RuntimeTest {
         assertFails { Tools.validate(ProposedCall("c", "read_file", "{path:'order.py'}")) }
     }
 
+    // проверяет передачу ошибок инструментов модели и возможность дальнейшего выполнения задачи.
     @Test fun `tool errors are returned to model which can continue`() {
         val rt = runtime(listOf(plan(task("inspect", "file_read")),
             reply(call("missing", "read_file", "path" to "missing.py")),
@@ -288,6 +313,7 @@ class RuntimeTest {
         assertFalse(result(run, "missing").ok)
     }
 
+    // проверяет защиту от повторного исполнения вызова и изменения аргументов сохранённого вызова.
     @Test fun `duplicate tool ids never execute twice and changed arguments are protocol error`() {
         val write = call("write", "write_file", "path" to "order.py", "content" to fixed)
         val reordered = call("write", "write_file", "content" to fixed, "path" to "order.py")
@@ -301,6 +327,7 @@ class RuntimeTest {
         assertEquals(fixed, Files.readString(workspace().resolve("order.py")))
     }
 
+    // проверяет исчерпание каждого бюджета и отказ от выполнения слишком большой пачки.
     @Test fun `every budget can exhaust and batch is all or nothing`() {
         for (limits in listOf(Limits(modelRequests = 0), Limits(toolCalls = 0), Limits(sideEffects = 0), Limits(resultBytes = 0))) {
             val rt = runtime(listOf(plan(task()), reply(call("read", "read_file", "path" to "order.py"),
@@ -317,6 +344,7 @@ class RuntimeTest {
         assertEquals(1, run.spent.toolCalls)
     }
 
+    // проверяет ограничение размера ответа в байтах без повреждения многобайтовых символов.
     @Test fun `unknown output is bounded marked truncated and charged by UTF8 bytes`() {
         val root = workspace(); Files.writeString(root.resolve("large.txt"), "Привет 🌍\n".repeat(1000))
         val rt = runtime(listOf(plan(task("inspect", "file_read", "large.txt")),
@@ -331,6 +359,7 @@ class RuntimeTest {
     }
 
     private class Crash : Error("simulated crash")
+    // проверяет неопределённое состояние после сбоя записи, сохранение бюджета и завершённых задач.
     @Test fun `crash after effect is uncertain and retry retains budget and completed tasks`() {
         val rt = runtime(happyReplies()) { point, call -> if (point == "after_execute" && call.id == "write") throw Crash() }
         val id = create(rt)
@@ -353,6 +382,7 @@ class RuntimeTest {
         assertEquals(broken, Files.readString(workspace().resolve("order.py")))
     }
 
+    // проверяет сохранение списанного бюджета при сбое перед началом выполнения действия.
     @Test fun `crash after budget debit before action spends budget permanently`() {
         val rt = runtime(happyReplies()) { point, call -> if (point == "before_execute" && call.id == "write") throw Crash() }
         val id = create(rt); assertFailsWith<Crash> { rt.drive(id) }
@@ -366,6 +396,7 @@ class RuntimeTest {
         assertFalse(result(store.load(id), "write").ok)
     }
 
+    // проверяет запрет повторения неопределённой команды bash и возможность остановки запуска.
     @Test fun `uncertain Bash cannot be retried and can be aborted`() {
         val rt = runtime(happyReplies()) { point, call -> if (point == "after_execute" && call.id == "bash") throw Crash() }
         val id = create(rt); assertFailsWith<Crash> { rt.drive(id) }
@@ -374,6 +405,7 @@ class RuntimeTest {
         assertEquals(RunStatus.FAILED, fresh.recover(id, "abort", null).status)
     }
 
+    // проверяет остановку при чужих изменениях и отсутствие частичного отката при конфликте.
     @Test fun `external changes block next write and rollback never partially overwrites on conflict`() {
         val rt = runtime(happyReplies()); val id = create(rt)
         Files.writeString(workspace().resolve("external.txt"), "external")
@@ -386,6 +418,7 @@ class RuntimeTest {
         assertEquals("external edit", Files.readString(workspace().resolve("order.py")))
     }
 
+    // проверяет журнал создания и удаления файлов, сохраняя посторонние файлы при откате.
     @Test fun `creation deletion journal survives approval and rollback preserves unrelated files`() {
         Files.writeString(workspace().resolve("old.txt"), "original")
         val rt = runtime(listOf(plan(task("create", "file_written", "new.txt"), task("delete", "file_deleted", "old.txt", listOf("create"))),
@@ -409,6 +442,7 @@ class RuntimeTest {
         assertEquals("user", Files.readString(workspace().resolve("unrelated.txt")))
     }
 
+    // проверяет, что зависимости и результаты задач подтверждаются действиями, а не словами.
     @Test fun `dependencies and evidence cannot be satisfied by model declarations`() {
         val bad = runtime(listOf(plan(task("a", deps = listOf("missing")))))
         val rejected = bad.drive(create(bad))
@@ -421,6 +455,7 @@ class RuntimeTest {
         assertNotEquals(RunStatus.COMPLETED, run.status)
     }
 
+    // проверяет отказ пользователя от присвоения изменений после сбоя и их сохранение.
     @Test fun `user may disown uncertain changes and rollback leaves them alone`() {
         val rt = runtime(happyReplies()) { point, call -> if (point == "after_execute" && call.id == "write") throw Crash() }
         val id = create(rt)
@@ -432,6 +467,7 @@ class RuntimeTest {
         assertEquals(fixed, Files.readString(workspace().resolve("order.py")))
     }
 
+    // проверяет ограничение времени bash и общего размера вывода обоих потоков.
     @Test fun `Bash timeout and combined stdout stderr limits are enforced`() {
         val p = Policy.load(workspace().toString(), config(timeout = 1, output = 1024).toString())
         val timeout = Tools.execute(call("sleep", "Bash", "command" to "sleep 2", "cwd" to "."), p, 1024)

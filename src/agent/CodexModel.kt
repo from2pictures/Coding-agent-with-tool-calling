@@ -9,6 +9,7 @@ class CodexModel(
     private val model: String? = System.getenv("CODEX_MODEL")?.takeIf { it.isNotBlank() },
     private val timeoutSeconds: Long = 180
 ) : Model {
+    // запускает codex с историей сообщений и возвращает проверенный ответ модели.
     override fun reply(messages: List<Message>, tools: List<ToolSpec>): Message {
         val directory = Files.createTempDirectory("coding-agent-model-").toRealPath()
         try {
@@ -60,6 +61,7 @@ class CodexModel(
         }
     }
 
+    // проверяет завершение запроса codex и запрещает выполнение его собственных инструментов.
     private fun verifyEvents(output: String) {
         var completed = 0
         output.lineSequence().filter { it.isNotBlank() }.forEach { line ->
@@ -77,9 +79,11 @@ class CodexModel(
         require(completed == 1) { "ожидался один завершённый ответ codex" }
     }
 
+    // преобразует проверенный ответ json в сообщение модели со списком действий.
     private fun decode(text: String): Message {
         val answer = obj(text)
         require(answer.keySet() == setOf("content", "calls")) { "неверные поля ответа codex" }
+        // извлекает обязательное строковое поле ответа, отклоняя отсутствующие значения и другие типы.
         fun string(value: com.google.gson.JsonObject, key: String): String {
             val field = value[key]
             require(field != null && field.isJsonPrimitive && field.asJsonPrimitive.isString) { "codex: $key должен быть строкой" }

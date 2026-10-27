@@ -10,6 +10,7 @@ import java.nio.file.Path
 data class ToolSpec(val name: String, val description: String, val schema: JsonObject)
 
 object Tools {
+    // строит схему аргументов инструмента с обязательными строковыми полями и запретом остальных.
     private fun fields(vararg names: String): JsonObject = obj(json.toJson(mapOf(
         "type" to "object", "properties" to names.associateWith { mapOf("type" to "string") },
         "required" to names.toList(), "additionalProperties" to false
@@ -38,8 +39,11 @@ object Tools {
         """)),
         ToolSpec("finish_task", "Complete the current task. Copy evidence_call_id exactly from facts.call_id of its successful tool result, never a task or message number. Call alone.", fields("evidence_call_id"))
     )
+    // определяет, относится ли инструмент к действиям, способным изменять файлы проекта.
     fun sideEffect(name: String) = name in setOf("write_file", "delete_file", "Bash")
+    // проверяет, разрешено ли явно повторить инструмент после сбоя во время выполнения.
     fun repeatable(name: String) = name in setOf("list_files", "read_file", "write_file", "delete_file", "submit_plan", "finish_task")
+    // проверяет идентификатор вызова, имя инструмента и соответствие аргументов объявленной схеме.
     fun validate(call: ProposedCall): JsonObject {
         require(call.id.isNotBlank() && call.id.length <= 256) { "Invalid tool_call_id" }
         val spec = specs.find { it.name == call.name } ?: error("Unknown tool: ${call.name}")
@@ -47,6 +51,7 @@ object Tools {
         return obj(call.arguments).also { validateSchema(it, spec.schema, "arguments") }
     }
 
+    // проверяет типы, обязательные поля и допустимые значения аргументов по схеме.
     private fun validateSchema(value: JsonElement, schema: JsonObject, at: String) {
         val type = schema["type"].asString
         when (type) {
@@ -73,8 +78,10 @@ object Tools {
         }
     }
 
+    // выполняет файловое действие или команду и возвращает результат для модели.
     fun execute(call: ProposedCall, policy: Policy, capacity: Int): ToolResult {
         val args = validate(call)
+        // получает проверенный путь из аргументов вызова с учётом режима записи.
         fun path(write: Boolean = false): Path = policy.path(args["path"].asString, write)
         return when (call.name) {
             "list_files" -> {
@@ -108,6 +115,7 @@ object Tools {
         }
     }
 
+    // запускает разрешённую команду через bash с ограничением времени и вывода.
     private fun bash(command: String, cwd: Path, policy: Policy, capacity: Int): ToolResult {
         policy.command(command)
         val builder = ProcessBuilder("/bin/bash", "--noprofile", "--norc", "-c", "exec $command").directory(cwd.toFile())
