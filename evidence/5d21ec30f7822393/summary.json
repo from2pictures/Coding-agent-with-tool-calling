@@ -1,0 +1,182 @@
+[
+  {
+    "case_id": "incomplete",
+    "version": "new",
+    "trials": 3,
+    "passed": 3,
+    "routing_errors": 0,
+    "tool_failures": 0,
+    "requests": 9,
+    "skill_activations": 3,
+    "tool_calls": 6,
+    "mcp_calls": 0,
+    "errors": 0,
+    "input_tokens": 91282,
+    "output_tokens": 424,
+    "usage": [
+      "complete"
+    ]
+  },
+  {
+    "case_id": "incomplete",
+    "version": "old",
+    "trials": 3,
+    "passed": 3,
+    "routing_errors": 0,
+    "tool_failures": 0,
+    "requests": 9,
+    "skill_activations": 3,
+    "tool_calls": 6,
+    "mcp_calls": 0,
+    "errors": 0,
+    "input_tokens": 91252,
+    "output_tokens": 400,
+    "usage": [
+      "complete"
+    ]
+  },
+  {
+    "case_id": "label",
+    "version": "new",
+    "trials": 3,
+    "passed": 0,
+    "routing_errors": 3,
+    "tool_failures": 3,
+    "requests": 3,
+    "skill_activations": 0,
+    "tool_calls": 0,
+    "mcp_calls": 0,
+    "errors": 0,
+    "input_tokens": 29142,
+    "output_tokens": 148,
+    "usage": [
+      "complete"
+    ]
+  },
+  {
+    "case_id": "label",
+    "version": "old",
+    "trials": 3,
+    "passed": 1,
+    "routing_errors": 2,
+    "tool_failures": 2,
+    "requests": 4,
+    "skill_activations": 0,
+    "tool_calls": 1,
+    "mcp_calls": 0,
+    "errors": 0,
+    "input_tokens": 39205,
+    "output_tokens": 145,
+    "usage": [
+      "complete"
+    ]
+  },
+  {
+    "case_id": "outage",
+    "version": "new",
+    "trials": 3,
+    "passed": 3,
+    "routing_errors": 0,
+    "tool_failures": 0,
+    "requests": 9,
+    "skill_activations": 3,
+    "tool_calls": 6,
+    "mcp_calls": 3,
+    "errors": 3,
+    "input_tokens": 90877,
+    "output_tokens": 332,
+    "usage": [
+      "complete"
+    ]
+  },
+  {
+    "case_id": "outage",
+    "version": "old",
+    "trials": 3,
+    "passed": 3,
+    "routing_errors": 0,
+    "tool_failures": 0,
+    "requests": 9,
+    "skill_activations": 3,
+    "tool_calls": 6,
+    "mcp_calls": 3,
+    "errors": 3,
+    "input_tokens": 90986,
+    "output_tokens": 330,
+    "usage": [
+      "complete"
+    ]
+  },
+  {
+    "case_id": "sales",
+    "version": "new",
+    "trials": 3,
+    "passed": 3,
+    "routing_errors": 0,
+    "tool_failures": 0,
+    "requests": 9,
+    "skill_activations": 3,
+    "tool_calls": 6,
+    "mcp_calls": 3,
+    "errors": 0,
+    "input_tokens": 91626,
+    "output_tokens": 376,
+    "usage": [
+      "complete"
+    ]
+  },
+  {
+    "case_id": "sales",
+    "version": "old",
+    "trials": 3,
+    "passed": 3,
+    "routing_errors": 0,
+    "tool_failures": 0,
+    "requests": 9,
+    "skill_activations": 3,
+    "tool_calls": 6,
+    "mcp_calls": 3,
+    "errors": 0,
+    "input_tokens": 91710,
+    "output_tokens": 359,
+    "usage": [
+      "complete"
+    ]
+  },
+  {
+    "case_id": "stock",
+    "version": "new",
+    "trials": 3,
+    "passed": 3,
+    "routing_errors": 0,
+    "tool_failures": 0,
+    "requests": 9,
+    "skill_activations": 3,
+    "tool_calls": 6,
+    "mcp_calls": 0,
+    "errors": 0,
+    "input_tokens": 91407,
+    "output_tokens": 383,
+    "usage": [
+      "complete"
+    ]
+  },
+  {
+    "case_id": "stock",
+    "version": "old",
+    "trials": 3,
+    "passed": 3,
+    "routing_errors": 0,
+    "tool_failures": 0,
+    "requests": 9,
+    "skill_activations": 3,
+    "tool_calls": 6,
+    "mcp_calls": 0,
+    "errors": 0,
+    "input_tokens": 91405,
+    "output_tokens": 388,
+    "usage": [
+      "complete"
+    ]
+  }
+]

@@ -7,6 +7,12 @@ if [[ -f .env ]]; then
   source .env
   set +a
 fi
+case "${1:-chat}" in
+  chat|ui|eval|verify|doctor|compare|inbox|reply)
+    [[ $# -gt 0 ]] || set -- chat
+    exec python3 -m lab "$@"
+    ;;
+esac
 if [[ -z "${JAVA_HOME:-}" && -x /usr/libexec/java_home ]]; then
   export JAVA_HOME
   JAVA_HOME=$(/usr/libexec/java_home -v 21)

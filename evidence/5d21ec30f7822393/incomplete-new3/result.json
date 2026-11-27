@@ -1,0 +1,31 @@
+{
+  "case_id": "incomplete",
+  "version": "new",
+  "trial": 3,
+  "run_id": "32d9e1be-a8bb-47bb-85a4-dcd305d63491",
+  "session_id": "00d1dd0e62124664b70e551a02518d1b",
+  "status": "ANSWERED",
+  "log": "incomplete-new3/events.jsonl",
+  "outcome_pass": true,
+  "tools_pass": true,
+  "policy_pass": true,
+  "routing_pass_or_na": true,
+  "requests": 3,
+  "usage_received": 3,
+  "input_tokens": 30432,
+  "output_tokens": 147,
+  "cached_input_tokens": 22656,
+  "usage": "complete",
+  "skill_activations": {
+    "stock-alert": 1
+  },
+  "unique_skills": 1,
+  "tools": {
+    "load_skill": 1,
+    "read_file": 1
+  },
+  "unique_tools": 2,
+  "mcp_calls": {},
+  "errors": [],
+  "error": null
+}

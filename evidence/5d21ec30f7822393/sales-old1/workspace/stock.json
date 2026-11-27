@@ -1,0 +1,6 @@
+[
+  {"sku":"A17","stock":2,"reserved":6},
+  {"sku":"B04","stock":3,"reserved":1},
+  {"sku":"A17","stock":4,"reserved":3},
+  {"sku":"C91","stock":0,"reserved":2}
+]

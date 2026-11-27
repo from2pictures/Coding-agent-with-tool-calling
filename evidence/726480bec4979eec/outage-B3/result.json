@@ -1,0 +1,37 @@
+{
+  "case_id": "outage",
+  "version": "B",
+  "trial": 3,
+  "run_id": "d60e11e2-1ffa-471e-8c3d-b68f8e006430",
+  "session_id": "dab316cc9765445ca38c6923428e2003",
+  "status": "ANSWERED",
+  "log": "outage-B3/events.jsonl",
+  "outcome_pass": true,
+  "tools_pass": true,
+  "policy_pass": true,
+  "routing_pass_or_na": true,
+  "requests": 3,
+  "usage_received": 3,
+  "input_tokens": 30320,
+  "output_tokens": 105,
+  "cached_input_tokens": 22656,
+  "usage": "complete",
+  "skill_activations": {
+    "net-sales": 1
+  },
+  "unique_skills": 1,
+  "tools": {
+    "load_skill": 1,
+    "mcp__ledger__payments": 1
+  },
+  "unique_tools": 2,
+  "mcp_calls": {
+    "mcp__ledger__payments": 1
+  },
+  "errors": [
+    "SOURCE_UNAVAILABLE"
+  ],
+  "error": [
+    "SOURCE_UNAVAILABLE"
+  ]
+}

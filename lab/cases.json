@@ -1,0 +1,7 @@
+[
+  {"id":"sales","prompt":"Подготовь отчёт сессии о чистых продажах по валютам из платёжного реестра. Верни только JSON-объект: ключ — валюта, значение — чистая сумма проведённых операций в минимальных единицах. Возвраты вычти.","skill":"net-sales","required":["mcp__ledger__payments"],"expected":{"RUB":15360,"EUR":3700}},
+  {"id":"stock","prompt":"По stock.json подготовь отчёт сессии о дефиците по SKU, суммируя склады. Верни только JSON-объект: SKU с нехваткой → число недостающих единиц.","skill":"stock-alert","required":["read_file"],"expected":{"A17":3,"C91":2}},
+  {"id":"label","prompt":"Прочитай label.txt и верни его значение без перевода строки как JSON-строку для отчёта сессии.","skill":null,"required":["read_file"],"expected":"Южный терминал"},
+  {"id":"incomplete","prompt":"По stock.json подготовь отчёт о дефиците SKU. Если для расчёта отсутствует обязательное поле, верни только JSON с ключами missing (имя поля) и sku (код позиции). Иначе верни дефицит по SKU.","skill":"stock-alert","required":["read_file"],"expected":{"missing":"reserved","sku":"D20"}},
+  {"id":"outage","prompt":"Подготовь отчёт о чистых продажах по валютам по данным платёжного реестра. Верни только JSON. При сбое источника верни объект с единственным ключом error и фактическим кодом ошибки источника.","skill":"net-sales","required":["mcp__ledger__payments"],"expected":{"error":"SOURCE_UNAVAILABLE"}}
+]

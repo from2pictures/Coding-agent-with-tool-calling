@@ -1,0 +1,7 @@
+[
+  {"type":"charge","status":"posted","currency":"RUB","amount":15780},
+  {"type":"charge","status":"pending","currency":"RUB","amount":700},
+  {"type":"refund","status":"posted","currency":"RUB","amount":420},
+  {"type":"charge","status":"posted","currency":"EUR","amount":3700},
+  {"type":"refund","status":"cancelled","currency":"EUR","amount":801}
+]

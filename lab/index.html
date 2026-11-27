@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Бюро отчётов</title>
+<style>
+:root{color-scheme:light;--ink:#212d29;--green:#17523e;--paper:#faf9f5;--edge:#d7ddd3;--mute:#58675e}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "Inter","Helvetica Neue",sans-serif}
+header,main{max-width:1140px;margin:auto;padding:22px 4vw}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--edge)}
+.brand{font:600 23px Georgia,serif;letter-spacing:-.7px}.brand b{background:var(--green);color:white;border-radius:5px;padding:3px 8px;margin-right:9px}
+nav,.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}button,select,textarea,input{font:inherit}button,select{background:white;border:1px solid var(--edge);border-radius:7px;padding:8px 13px;color:var(--ink);cursor:pointer}
+nav button{border-color:transparent;background:none}button.active,button.primary{background:var(--green);color:white}button:hover{border-color:var(--green)}button:disabled{opacity:.55;cursor:wait}
+h1,h2{font-family:Georgia,serif;line-height:1.15}h1{font-size:clamp(32px,5vw,54px);font-weight:normal;letter-spacing:-2px;margin:13px 0 22px}h2{font-size:22px;margin:4px 0 16px}h3{font-size:14px;margin:16px 0 6px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(225px,32%);gap:18px}.card,details.panel{background:#fff;border:1px solid var(--edge);border-radius:12px;padding:21px;margin-bottom:16px}
+.stack{display:grid;gap:10px}.status,small,.empty{color:var(--mute)}textarea{display:block;width:100%;min-height:83px;resize:vertical;background:#fcfcf9;padding:12px;border:1px solid var(--edge);border-radius:8px;margin:12px 0}
+#thread{min-height:120px;max-height:47vh;overflow:auto}.msg{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 18px}.msg b{display:block;font-size:12px;color:var(--green);text-transform:uppercase;letter-spacing:1px}
+pre{white-space:pre-wrap;word-break:break-word;font:12px/1.5 "IBM Plex Mono",monospace;max-height:360px;overflow:auto;background:#f4f6f1;padding:10px;border-radius:5px}details{margin:6px 0}summary{cursor:pointer}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--edge)}.row:last-child{border:0}label{display:block;margin:8px 0}a{color:var(--green)}#notice{color:#8d3425}
+fieldset{border:0;padding:0;margin:0}section[hidden]{display:none}.num{font-size:25px;color:var(--green);font-variant-numeric:tabular-nums}
+.msg table{border-collapse:collapse;white-space:normal;margin:10px 0;font-variant-numeric:tabular-nums}.msg td,.msg th{padding:5px 9px;text-align:left;border-bottom:1px solid var(--edge)}.msg th{font-size:13px}.msg h3{font-size:16px;margin:8px 0}
+@media(max-width:760px){.grid{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column;gap:12px}nav{gap:3px}nav button{padding:6px 9px}}
+</style>
+<header><div class="brand"><b>Б</b>Бюро отчётов</div><nav id="nav"></nav></header>
+<main><div id="notice" role="alert"></div><h1 id="title"></h1>
+<section id="chat"><div class="actions"><select id="sessions" aria-label="Сохранённые диалоги"></select><button id="new">Новый диалог</button></div><p class="status" id="status"></p>
+<div class="grid"><div class="card"><div id="thread"></div><form id="compose"><textarea id="prompt" placeholder="Что проверить в реестре или на складе?" aria-label="Сообщение" required></textarea><button class="primary" id="send">Отправить</button></form><div id="approval"></div></div>
+<aside><div class="card"><h2>Расход сессии</h2><div id="usage"></div></div><div class="card"><h2>События</h2><div id="events"></div></div></aside></div></section>
+<section id="catalog" hidden><div class="grid"><div class="card"><h2>Скиллы</h2><div id="skills"></div><h3>Доступны в маркете</h3><div id="market"></div><h3>Журнал маркета</h3><div id="marketlog"></div></div>
+<div class="card"><h2>Настройки</h2><fieldset id="preferences"><label>Версия каталога <select id="source"></select></label><label><input id="check" type="checkbox"> Проверять маркет при старте</label><label><input id="auto_update" type="checkbox"> Обновлять после eval</label><label><input id="plan" type="checkbox"> Подтверждать план</label><label>Режим действий <select id="mode"><option>SAFE</option><option>AUTO</option></select></label><h3>MCP-серверы</h3><div id="servers"></div><div class="actions"><button id="save" class="primary">Сохранить</button><button id="discover">Инструменты MCP</button></div></fieldset><div id="tools"></div></div></div></section>
+<section id="diagnostics" hidden><div class="grid"><div class="card"><h2>Наблюдения по диалогу</h2><div id="findings"></div></div><div class="card"><h2>Расход по запускам</h2><div id="runs"></div></div></div></section>
+<section id="evals" hidden><div class="card"><h2>Сравнения</h2><p>Пять сценариев, по три попытки для каждой версии.</p><div class="actions"><button id="eval" class="primary">Запустить A/B</button><button id="refresh">Проверить обновления</button></div><div id="reports"></div><div id="trial-table"></div></div><div class="card"><h2>Решения по обновлениям</h2><div id="decisions"></div></div></section></main>
+<script>
+const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const pretty=x=>'<pre>'+esc(JSON.stringify(x,null,2))+'</pre>', detail=(label,x)=>'<details><summary>'+esc(label)+'</summary>'+pretty(x)+'</details>'
+const labels={chat:'Диалог',catalog:'Подключения',diagnostics:'Доктор',evals:'Оценка'}
+let selected=localStorage.dialog||'', tab='chat', previous='', settingsKey='', sessionKey='', marketKey='', state={}, view={}
+async function get(url){const r=await fetch(url);if(!r.ok)throw Error(await r.text());return r.json()}
+async function act(action,data={}){const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':'$TOKEN'},body:JSON.stringify({action,...data})});if(!r.ok)throw Error(await r.text());return r.json()}
+function show(name){tab=name;$('title').textContent=labels[name];Object.keys(labels).forEach(k=>{$(k).hidden=k!==name;$('tab-'+k).className=k===name?'active':''})}
+for(const [k,label] of Object.entries(labels)){const b=document.createElement('button');b.id='tab-'+k;b.textContent=label;b.onclick=()=>show(k);$('nav').append(b)}show('chat')
+function checklist(rows,selected,attr){return rows.map(k=>'<label><input type="checkbox" '+attr+'="'+esc(k)+'" '+(selected.includes(k)?'checked':'')+'> '+esc(k)+'</label>').join('')}
+function message(text){
+ const inline=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+ const parts=text.split(/\n\s*\n/)
+ return parts.map(part=>{
+   const lines=part.split('\n')
+   if(lines.length>2 && lines.every(line=>line.trim().startsWith('|')) && /^\s*\|[\s|:\-]+\|\s*$/.test(lines[1])){
+     const row=(line,tag)=>'<tr>'+line.trim().replace(/^\||\|$/g,'').split('|').map(cell=>'<'+tag+'>'+inline(cell.trim())+'</'+tag+'>').join('')+'</tr>'
+     return '<table>'+row(lines[0],'th')+lines.slice(2).map(line=>row(line,'td')).join('')+'</table>'
+   }
+   if(/^#{1,4} /.test(part))return '<h3>'+inline(part.replace(/^#{1,4} /,''))+'</h3>'
+   return inline(part)
+ }).join('\n\n')
+}
+function render(s){
+ const cfg=s.settings, key=JSON.stringify([cfg,s.skills,s.catalog,s.previous])
+ if(key!==settingsKey){settingsKey=key
+ $('source').innerHTML=s.sources.map(v=>'<option>'+esc(v)+'</option>').join('');$('source').value=cfg.source;$('mode').value=cfg.mode
+ for(const k of ['check','auto_update','plan'])$(k).checked=cfg[k]
+ $('servers').innerHTML=checklist(s.servers,cfg.servers,'data-server')
+ $('skills').innerHTML=s.skills.map(v=>'<div class="row"><label><input type="checkbox" data-skill="'+esc(v.name)+'" '+(cfg.disabled.includes(v.name)?'':'checked')+'> <strong>'+esc(v.name)+'</strong><br><small>'+esc(v.description)+'</small></label>'+(v.version?'v'+esc(v.version):'')+'</div>').join('')
+ $('market').innerHTML=Object.values(s.catalog).filter(v=>!s.skills.some(t=>t.name===v.name)).map(v=>'<div class="row">'+esc(v.name)+'<button data-install="'+esc(v.name)+'">Установить</button></div>').join('')||'Новых пакетов нет.'
+ }
+ const marketState=JSON.stringify([s.decisions,s.previous,s.events]);if(marketState!==marketKey){marketKey=marketState
+ $('decisions').innerHTML=Object.values(s.decisions).map(x=>detail(x.accepted?'Принято':'Отклонено',x)).join('')+s.previous.map(n=>'<button data-rollback="'+esc(n)+'">Откатить '+esc(n)+'</button>').join('')||'Проверок обновлений пока нет.'
+ $('marketlog').innerHTML=s.events.slice(-6).reverse().map(e=>detail(e.type,e.data)).join('')}
+ const options=JSON.stringify(s.sessions);if(options!==previous){previous=options;$('sessions').innerHTML=s.sessions.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.title)+'</option>').join('')}
+ if(!s.sessions.some(v=>v.id===selected))selected=s.sessions[0]?.id||'';$('sessions').value=selected
+ $('send').disabled=s.busy;$('status').textContent=s.busy?'Выполняется запрос…':'Готов к работе'
+ $('approval').innerHTML=s.pending?'<h3>Разрешить действие?</h3>'+pretty(s.pending.action)+'<button data-allow="1">Разрешить</button> <button data-allow="0">Отклонить</button>':''
+ $('reports').innerHTML=s.reports.map(k=>'<div class="row"><a href="/report?id='+esc(k)+'&file=report.md" target="_blank">Отчёт '+esc(k)+'</a><button data-trials="'+esc(k)+'">Попытки и журналы</button></div>').join('')
+ if(s.error)$('notice').textContent=s.error
+}
+function renderSession(v){
+ const rows=v.events, d=v.doctor, m=d.session
+ $('thread').innerHTML=rows.filter(e=>['user','finished'].includes(e.type)).map(e=>'<div class="msg"><b>'+(e.type==='user'?'Вы':'Агент')+'</b>'+(e.type==='user'?esc(e.data.text):message(e.data.text))+'</div>').join('')||'<p class="empty">Задайте первый вопрос о данных.</p>'
+ $('thread').scrollTop=$('thread').scrollHeight
+ const timeline=rows.slice().reverse().map(e=>detail(e.type+(e.data?.name?' · '+e.data.name:'')+' · '+new Date(e.time).toLocaleTimeString('ru'),e))
+ $('events').innerHTML=timeline.slice(0,10).join('')+(timeline.length>10?'<details><summary>Ранее ('+(timeline.length-10)+')</summary>'+timeline.slice(10).join('')+'</details>':'')||'Событий пока нет.'
+ $('usage').innerHTML='<div class="num">'+m.requests+'</div>запросов к модели<br>Токены вход / выход: '+esc(m.input_tokens??'unknown')+' / '+esc(m.output_tokens??'unknown')+detail('Скиллы и инструменты',m)
+ $('findings').innerHTML=d.findings.map(f=>detail(f.interpretation,f)).join('')||'По правилам доктора проблем не обнаружено.'
+ $('runs').innerHTML=Object.entries(d.runs).map(([id,x])=>detail(id.slice(0,8)+' · '+x.requests+' запросов',x)).join('')
+}
+async function poll(){state=await get('/state');render(state);if(selected){view=await get('/session?id='+selected);const key=selected+':'+view.events.length;if(key!==sessionKey){sessionKey=key;renderSession(view)}}}
+async function guard(fn){try{$('notice').textContent='';await fn();await poll()}catch(e){$('notice').textContent=e.message}}
+$('sessions').onchange=()=>guard(async()=>{selected=$('sessions').value;localStorage.dialog=selected})
+$('new').onclick=()=>guard(async()=>{selected=await act('new');localStorage.dialog=selected})
+$('compose').onsubmit=e=>{e.preventDefault();guard(async()=>{if(!selected)selected=await act('new');await act('chat',{id:selected,text:$('prompt').value});$('prompt').value=''})}
+$('save').onclick=()=>guard(()=>act('settings',{settings:{source:$('source').value,mode:$('mode').value,check:$('check').checked,auto_update:$('auto_update').checked,plan:$('plan').checked,disabled:[...document.querySelectorAll('[data-skill]:not(:checked)')].map(e=>e.dataset.skill),servers:[...document.querySelectorAll('[data-server]:checked')].map(e=>e.dataset.server)}}))
+$('discover').onclick=()=>guard(async()=>{$('tools').innerHTML=pretty(await get('/tools'))})
+for(const k of ['eval','refresh'])$(k).onclick=()=>guard(()=>act(k))
+async function showTrials(id){
+ const url='/report?id='+encodeURIComponent(id)+'&file='
+ const trials=await get(url+'trials.json')
+ const summary=await get(url+'summary.json')
+ let heading='<h3>Результаты по сценариям</h3>'
+ if(trials.some(r=>r.version==='new')){
+   const decision=await get(url+'decision.json')
+   heading='<h3>'+(decision.accepted?'Обновление принято':'Обновление отклонено')+'</h3><p>'+esc(decision.reason)+'</p>'+heading
+ }
+ const groups=summary.map(g=>detail(g.case_id+' · '+g.version+' · верных отчётов '+g.passed+'/'+g.trials,g)).join('')
+ const links=trials.map(r=>'<div class="row"><a target="_blank" href="'+url+encodeURIComponent(r.log)+'">'+esc(r.case_id)+' · '+esc(r.version)+esc(r.trial)+'</a><span>Отчёт '+(r.outcome_pass?'✓':'✗')+' · маршрут '+esc(r.routing_pass_or_na)+' · MCP '+Object.values(r.mcp_calls).reduce((a,b)=>a+b,0)+'</span></div>').join('')
+ $('trial-table').innerHTML=heading+groups+'<h3>Попытки</h3>'+links
+}
+document.addEventListener('click',e=>{const d=e.target.dataset;if(d.trials)guard(()=>showTrials(d.trials));if(d.install)guard(()=>act('install',{name:d.install}));if(d.rollback)guard(()=>act('rollback',{name:d.rollback}));if(d.allow!==undefined&&state.pending)guard(()=>act('approve',{id:state.pending.id,allow:d.allow==='1'}))})
+async function tick(){try{await poll()}catch(e){$('notice').textContent=e.message}setTimeout(tick,900)}tick()
+</script></html>

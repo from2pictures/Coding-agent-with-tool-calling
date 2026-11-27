@@ -51,23 +51,27 @@ class CodexModel(
                 val detail = result.stderr.lineSequence().filter { it.isNotBlank() }.lastOrNull().orEmpty().take(500)
                 throw ModelRequestException("codex завершился с кодом ${result.exitCode}; проверь codex login status. $detail", true)
             }
-            verifyEvents(result.stdout)
+            val usage = verifyEvents(result.stdout)
             require(Files.isRegularFile(response) && !Files.isSymbolicLink(response) && Files.size(response) <= MAX_BYTES) {
                 "codex не вернул полный ответ json"
             }
-            return decode(Files.readString(response))
+            return decode(Files.readString(response)).copy(usage = usage)
         } finally {
             Files.walk(directory).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) } }
         }
     }
 
     // проверяет завершение запроса codex и запрещает выполнение его собственных инструментов.
-    private fun verifyEvents(output: String) {
+    private fun verifyEvents(output: String): Map<String, Long>? {
+        var usage: Map<String, Long>? = null
         var completed = 0
         output.lineSequence().filter { it.isNotBlank() }.forEach { line ->
             val event = obj(line)
             when (event["type"].asString) {
-                "turn.completed" -> completed++
+                "turn.completed" -> {
+                    completed++
+                    usage = event.getAsJsonObject("usage")?.entrySet()?.filter { it.key in setOf("input_tokens", "cached_input_tokens", "output_tokens") }?.associate { it.key to it.value.asLong }
+                }
                 "turn.failed", "error" -> throw ModelRequestException("codex не завершил запрос; проверь вход и доступный лимит", true)
                 "item.started", "item.updated", "item.completed" -> {
                     val item = event.getAsJsonObject("item")
@@ -77,6 +81,7 @@ class CodexModel(
             }
         }
         require(completed == 1) { "ожидался один завершённый ответ codex" }
+        return usage
     }
 
     // преобразует проверенный ответ json в сообщение модели со списком действий.

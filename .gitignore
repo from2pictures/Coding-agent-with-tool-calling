@@ -25,6 +25,7 @@ out/
 .env
 .local/
 .agent-locks/
+evidence/*/.lock
 !gradle/wrapper/gradle-wrapper.jar
 workspace/private/*
 !workspace/private/.gitkeep

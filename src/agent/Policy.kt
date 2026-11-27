@@ -80,8 +80,14 @@ class Policy(val root: Path, val config: PolicyConfig) {
     }
 
     // проверяет имя инструмента, аргументы, пути, команду и допустимость действия сейчас.
-    fun validate(run: AgentRun, call: ProposedCall) {
-        val args = Tools.validate(call)
+    fun validate(run: AgentRun, call: ProposedCall, extensions: List<ToolSpec> = emptyList()) {
+        val args = Tools.validate(call, extensions)
+        if (extensions.any { it.name == call.name }) {
+            require(!(run.phase == RunPhase.PLANNING && run.requirePlanApproval && Tools.sideEffect(call.name))) {
+                "Changes require an approved plan"
+            }
+            return
+        }
         if (run.phase == RunPhase.PLANNING) require(call.name in setOf("list_files", "read_file", "submit_plan")) {
             "Plan Mode permits reading and submitting a plan only; Bash is forbidden"
         }
@@ -101,7 +107,7 @@ class Policy(val root: Path, val config: PolicyConfig) {
     }
 
     // определяет, нужно ли подтверждение пользователя для инструмента в выбранном режиме.
-    fun approval(run: AgentRun, name: String): Boolean = name == "delete_file" ||
+    fun approval(run: AgentRun, name: String): Boolean = name in setOf("delete_file", "install_skill") ||
         (run.mode == ExecutionMode.SAFE && Tools.sideEffect(name))
 
     companion object {

@@ -11,6 +11,7 @@ import kotlin.system.exitProcess
 
 private const val HELP = """
 Coding agent — Kotlin/JVM 21 + MongoDB
+  chat [SESSION]  |  ui  |  eval  |  compare  |  doctor SESSION
   start --task TEXT [--workspace workspace] [--policy policy.json] [--mode safe|auto] [--plan]
         [--script examples/demo.json] [--limits limits.json]
   status RUN_ID
@@ -75,6 +76,7 @@ fun main(raw: Array<String>) {
         return
     }
     try {
+        if (raw.first() == "wire") return wire()
         val uri = System.getenv("MONGODB_URI") ?: "mongodb://localhost:27017/?replicaSet=rs0&directConnection=true"
         val database = System.getenv("MONGODB_DATABASE") ?: "coding_agent"
         MongoStore(uri, database).use { store -> executeCommand(Arguments(raw), store) }
@@ -142,7 +144,7 @@ private fun executeCommand(args: Arguments, store: Store) {
 }
 
 // блокирует рабочую папку, чтобы два процесса одновременно не изменяли файлы.
-private fun withWorkspaceLock(workspace: Path, policy: Path, action: () -> Unit) {
+internal fun withWorkspaceLock(workspace: Path, policy: Path, action: () -> Unit) {
     val directory = policy.parent.resolve(".agent-locks")
     require(!directory.startsWith(workspace)) { "Lock directory must be outside workspace" }
     Files.createDirectories(directory)

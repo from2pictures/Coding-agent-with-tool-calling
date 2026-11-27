@@ -1,0 +1,9 @@
+[
+  {
+    "name": "net-sales",
+    "description": "Рассчитать чистые продажи по валютам из платёжного реестра с возвратами.",
+    "version": 1,
+    "path": "packages/sales-v1/SKILL.md",
+    "hash": "1746a93081556b5bc354e769d16caba6ee09c945aef1e5432628dd81d090a5f1"
+  }
+]

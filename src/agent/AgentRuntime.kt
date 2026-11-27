@@ -12,13 +12,16 @@ import java.io.IOException
 class AgentRuntime(
     private val store: Store, private val model: Model,
     private val fault: (String, ProposedCall) -> Unit = { _, _ -> },
-    private val output: (String) -> Unit = ::println
+    private val output: (String) -> Unit = ::println,
+    private val extensions: List<ToolSpec> = emptyList(),
+    private val dispatch: (ProposedCall) -> ToolResult = { error("Unknown extension") },
+    private val event: (String, Any) -> Unit = { _, _ -> }
 ) {
     // создаёт запуск, сохраняет исходные файлы, задачу пользователя и первые сообщения.
-    fun create(task: String, workspace: Path, policyFile: Path, mode: ExecutionMode, planMode: Boolean, limits: Limits = Limits()): AgentRun {
+    fun create(task: String, workspace: Path, policyFile: Path, mode: ExecutionMode, planMode: Boolean, limits: Limits = Limits(), id: java.util.UUID = java.util.UUID.randomUUID()): AgentRun {
         require(task.isNotBlank())
         require(listOf(limits.modelRequests, limits.toolCalls, limits.sideEffects, limits.resultBytes).all { it >= 0 })
-        val run = AgentRun(userTask = task, workspaceRoot = workspace.toRealPath().toString(), policyPath = policyFile.toRealPath().toString(),
+        val run = AgentRun(id = id, userTask = task, workspaceRoot = workspace.toRealPath().toString(), policyPath = policyFile.toRealPath().toString(),
             mode = mode, requirePlanApproval = planMode, limits = limits)
         val policy = policy(run)
         run.expectedTree = Journal(policy).snapshot()
@@ -62,12 +65,14 @@ class AgentRuntime(
             else task != null && (it.name == "finish_task" || it.name in task.tools)
         }
         val reply = try {
-            model.reply(run.messages.toList(), availableTools)
+            event("model_call", mapOf("number" to run.spent.modelRequests))
+            model.reply(run.messages.toList(), availableTools + extensions)
         } catch (e: Exception) {
             val retryable = e is IOException || e is InterruptedException || (e is ModelRequestException && e.retryable)
             saveStatus(run, if (retryable) RunStatus.WAITING_MODEL else RunStatus.FAILED, "ошибка модели: ${e.message}")
             return
         }
+        event("usage", reply.usage.orEmpty())
         acceptReply(run, reply)
     }
 
@@ -111,6 +116,7 @@ class AgentRuntime(
         val controlInBatch = requests.size > 1 && requests.any { it.name in setOf("submit_plan", "finish_task") }
         newCalls.forEach { run.calls += Call(it, if (run.phase == RunPhase.EXECUTION) currentTask(run)?.id else null,
             state = if (controlInBatch) CallState.INVALID_BATCH else CallState.QUEUED) }
+        requests.forEach { event("tool_call", it) }
         run.pending += requests
         store.save(run)
     }
@@ -133,12 +139,12 @@ class AgentRuntime(
         }
         val policy = policy(run)
         try {
-            policy.validate(run, request)
+            policy.validate(run, request, extensions)
             require(call.state != CallState.INVALID_BATCH) { "submit_plan/finish_task must be called alone" }
             if (run.phase == RunPhase.EXECUTION) {
                 val task = currentTask(run) ?: error("No runnable task")
                 require(call.taskId == task.id) { "Call belongs to a different/completed task" }
-                require(request.name == "finish_task" || request.name in task.tools) { "Tool is not declared for this task" }
+                require(request.name == "finish_task" || extensions.any { it.name == request.name } || request.name in task.tools) { "Tool is not declared for this task" }
             }
         } catch (e: Exception) {
             emitWithoutExecution(run, request, call, ToolResult(false, "Rejected: ${e.message}"))
@@ -196,7 +202,7 @@ class AgentRuntime(
             when (request.name) {
                 "submit_plan" -> submitPlan(run, request, policy)
                 "finish_task" -> finishTask(run, request, policy)
-                else -> Tools.execute(request, policy, capacity)
+                else -> if (extensions.any { it.name == request.name }) dispatch(request) else Tools.execute(request, policy, capacity)
             }
         } catch (e: Exception) { ToolResult(false, "Tool error: ${e.message}") }
         if (Tools.sideEffect(request.name)) {
@@ -223,6 +229,7 @@ class AgentRuntime(
     private fun resultSize(result: ToolResult) = json.toJson(result).toByteArray().size
     // добавляет результат инструмента в историю сообщений и удаляет ожидающий вызов.
     private fun appendResult(run: AgentRun, request: ProposedCall, result: ToolResult) {
+        event("tool_result", mapOf("id" to request.id, "name" to request.name, "result" to result))
         run.messages += Message("tool", json.toJson(result), callId = request.id)
         check(run.pending.removeAt(0) == request)
     }

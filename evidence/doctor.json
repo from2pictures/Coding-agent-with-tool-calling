@@ -1,0 +1,67 @@
+{
+  "session": {
+    "requests": 3,
+    "usage_received": 3,
+    "input_tokens": 30312,
+    "output_tokens": 103,
+    "cached_input_tokens": 7552,
+    "usage": "complete",
+    "skill_activations": {
+      "net-sales": 1
+    },
+    "unique_skills": 1,
+    "tools": {
+      "load_skill": 1,
+      "mcp__ledger__payments": 1
+    },
+    "unique_tools": 2,
+    "mcp_calls": {
+      "mcp__ledger__payments": 1
+    },
+    "errors": [
+      "SOURCE_UNAVAILABLE"
+    ]
+  },
+  "runs": {
+    "f10a8cb3-c606-4624-b102-6d3abcc8a096": {
+      "requests": 3,
+      "usage_received": 3,
+      "input_tokens": 30312,
+      "output_tokens": 103,
+      "cached_input_tokens": 7552,
+      "usage": "complete",
+      "skill_activations": {
+        "net-sales": 1
+      },
+      "unique_skills": 1,
+      "tools": {
+        "load_skill": 1,
+        "mcp__ledger__payments": 1
+      },
+      "unique_tools": 2,
+      "mcp_calls": {
+        "mcp__ledger__payments": 1
+      },
+      "errors": [
+        "SOURCE_UNAVAILABLE"
+      ]
+    }
+  },
+  "findings": [
+    {
+      "run_id": "f10a8cb3-c606-4624-b102-6d3abcc8a096",
+      "events": [
+        "bfeddee9a8814cd8979bb03d81857ec6"
+      ],
+      "count": 1,
+      "interpretation": "Источник вернул ошибку при вызове mcp__ledger__payments.",
+      "suggestion": "Проверь доступность источника по журналу MCP и повтори запрос после восстановления."
+    }
+  ],
+  "doctor_usage": {
+    "requests": 0,
+    "input_tokens": 0,
+    "output_tokens": 0
+  },
+  "limitation": "Правила используют наблюдаемые события. Расход на отдельное действие неизвестен."
+}

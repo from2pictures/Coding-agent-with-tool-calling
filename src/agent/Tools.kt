@@ -40,13 +40,13 @@ object Tools {
         ToolSpec("finish_task", "Complete the current task. Copy evidence_call_id exactly from facts.call_id of its successful tool result, never a task or message number. Call alone.", fields("evidence_call_id"))
     )
     // определяет, относится ли инструмент к действиям, способным изменять файлы проекта.
-    fun sideEffect(name: String) = name in setOf("write_file", "delete_file", "Bash")
+    fun sideEffect(name: String) = name in setOf("write_file", "delete_file", "Bash", "install_skill")
     // проверяет, разрешено ли явно повторить инструмент после сбоя во время выполнения.
     fun repeatable(name: String) = name in setOf("list_files", "read_file", "write_file", "delete_file", "submit_plan", "finish_task")
     // проверяет идентификатор вызова, имя инструмента и соответствие аргументов объявленной схеме.
-    fun validate(call: ProposedCall): JsonObject {
+    fun validate(call: ProposedCall, extensions: List<ToolSpec> = emptyList()): JsonObject {
         require(call.id.isNotBlank() && call.id.length <= 256) { "Invalid tool_call_id" }
-        val spec = specs.find { it.name == call.name } ?: error("Unknown tool: ${call.name}")
+        val spec = (specs + extensions).find { it.name == call.name } ?: error("Unknown tool: ${call.name}")
         require(call.arguments.toByteArray().size <= 524288) { "Arguments too large" }
         return obj(call.arguments).also { validateSchema(it, spec.schema, "arguments") }
     }
@@ -57,7 +57,7 @@ object Tools {
         when (type) {
             "object" -> {
                 require(value.isJsonObject) { "$at must be object" }
-                val properties = schema.getAsJsonObject("properties")
+                val properties = schema.getAsJsonObject("properties") ?: JsonObject()
                 schema.getAsJsonArray("required")?.forEach { require(value.asJsonObject.has(it.asString)) { "$at.${it.asString} is required" } }
                 value.asJsonObject.entrySet().forEach { (key, child) ->
                     require(properties.has(key)) { "Unknown field $at.$key" }

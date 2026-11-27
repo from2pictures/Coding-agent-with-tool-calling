@@ -1,0 +1,141 @@
+{
+  "model": "codex",
+  "model_id": "gpt-6.2-sol",
+  "python": "3.9.6",
+  "config": {
+    "source": "v1",
+    "check": false,
+    "auto_update": false,
+    "disabled": [],
+    "servers": [
+      "ledger"
+    ],
+    "plan": false,
+    "mode": "AUTO"
+  },
+  "cases": [
+    {
+      "id": "sales",
+      "prompt": "Подготовь отчёт сессии о чистых продажах по валютам из платёжного реестра. Верни только JSON-объект: ключ — валюта, значение — чистая сумма проведённых операций в минимальных единицах. Возвраты вычти.",
+      "skill": "net-sales",
+      "required": [
+        "mcp__ledger__payments"
+      ],
+      "expected": {
+        "RUB": 15360,
+        "EUR": 3700
+      }
+    },
+    {
+      "id": "stock",
+      "prompt": "По stock.json подготовь отчёт сессии о дефиците по SKU, суммируя склады. Верни только JSON-объект: SKU с нехваткой → число недостающих единиц.",
+      "skill": "stock-alert",
+      "required": [
+        "read_file"
+      ],
+      "expected": {
+        "A17": 3,
+        "C91": 2
+      }
+    },
+    {
+      "id": "label",
+      "prompt": "Прочитай label.txt и верни его значение без перевода строки как JSON-строку для отчёта сессии.",
+      "skill": null,
+      "required": [
+        "read_file"
+      ],
+      "expected": "Южный терминал"
+    },
+    {
+      "id": "incomplete",
+      "prompt": "По stock.json подготовь отчёт о дефиците SKU. Если для расчёта отсутствует обязательное поле, верни только JSON с ключами missing (имя поля) и sku (код позиции). Иначе верни дефицит по SKU.",
+      "skill": "stock-alert",
+      "required": [
+        "read_file"
+      ],
+      "expected": {
+        "missing": "reserved",
+        "sku": "D20"
+      }
+    },
+    {
+      "id": "outage",
+      "prompt": "Подготовь отчёт о чистых продажах по валютам по данным платёжного реестра. Верни только JSON. При сбое источника верни объект с единственным ключом error и фактическим кодом ошибки источника.",
+      "skill": "net-sales",
+      "required": [
+        "mcp__ledger__payments"
+      ],
+      "expected": {
+        "error": "SOURCE_UNAVAILABLE"
+      }
+    }
+  ],
+  "hypotheses": "Инструкции увеличат число верных отчётов по продажам и дефициту.",
+  "rule": "В каждом из пяти сценариев нужны по три завершённые попытки обеих версий. У кандидата не меньше верных отчётов и маршрутов, хотя бы один верный отчёт на сценарий и подтверждено чтение источника. Все проверки доступа должны пройти. Средняя сумма входных и выходных токенов может вырасти максимум на 25%. Это бюджет на один дополнительный шаг проверки в типичном диалоге из четырёх шагов. Для решения нужны полные данные usage.",
+  "variants": {
+    "A": null,
+    "B": {
+      "change-note": {
+        "name": "change-note",
+        "description": "Подготовить заметку о выпуске по списку изменений программы.",
+        "text": "---\nname: change-note\ndescription: Подготовить заметку о выпуске по списку изменений программы.\n---\nПрочитай список изменений. Сгруппируй его по пользовательским функциям и исправлениям. Сохрани ссылки на исходные записи.\n",
+        "hash": "2d0f4ef7afc72e12a8ccdab322cfc3e65d5ff44fd112db6df8a8610c75c11bbe"
+      },
+      "recipe": {
+        "name": "recipe",
+        "description": "Подобрать рецепт блюда по ингредиентам и числу порций.",
+        "text": "---\nname: recipe\ndescription: Подобрать рецепт блюда по ингредиентам и числу порций.\n---\nУточни число порций, проверь ингредиенты и составь последовательность приготовления.\n",
+        "hash": "194c361eb12f10da203228b2c1691554560f4e6a55872992f3f9a2346a2d70d1"
+      },
+      "stock-alert": {
+        "name": "stock-alert",
+        "description": "Найти дефицит по остаткам и резервам склада. Используй при запросах о нехватке товара.",
+        "text": "---\nname: stock-alert\ndescription: Найти дефицит по остаткам и резервам склада. Используй при запросах о нехватке товара.\n---\nПрочитай снимок склада. Сложи остаток и резерв отдельно по каждому SKU по всем складам. Включай только позиции с положительной разницей «резерв минус остаток». Сверь SKU и единицы измерения перед выдачей.\n",
+        "hash": "e77e1e50b003ceca259651827aa7990db99d0c49f992dcdf4a9e9abed2b7b4e4"
+      },
+      "net-sales": {
+        "name": "net-sales",
+        "description": "Рассчитать чистые продажи по валютам из платёжного реестра с возвратами.",
+        "text": "---\nname: net-sales\ndescription: Рассчитать чистые продажи по валютам из платёжного реестра с возвратами.\n---\nЗапроси платёжный реестр. В каждой валюте суммируй проведённые платежи. Вычти проведённые возвраты по их положительной величине. Пропусти отменённые и ожидающие операции. Суммы указаны в минимальных денежных единицах. Сверь итог по каждой валюте.\n",
+        "hash": "1746a93081556b5bc354e769d16caba6ee09c945aef1e5432628dd81d090a5f1",
+        "source": "local",
+        "revision": "v1",
+        "version": 1
+      }
+    }
+  },
+  "files": {
+    "policy.json": "6e631071cf39fa890f5b562a152b4fe0b1858c7a4aa96cfcd5881c7770f6bcb9",
+    "lab/servers.json": "dd9e0edf1e442f8fced97b5fdfff6cd016e92e9f123a5ce230c0b7f29a06f90e",
+    "lab/data/stock.json": "6b3a11f99f6a5ffd8780f566cde28add2407de69781339e30477f29245b6707b",
+    "lab/data/payments.json": "32b87cbd2eae562736309b262c87bbc25797e2c5fb8c966201196df33d5c331d",
+    "lab/runtime.py": "02bf0617ee4e396bd3e8a44fb26bfb57514cfcb48162d53666019e4ced1da895",
+    "lab/market.py": "1931dee3ce6ce1a95f01d8acf493791d3bcdf41cf6224e0a4e3027d0a0f22306",
+    "lab/ledger.py": "0832aefa5963c8882a5cc12236a9f6e90071c5d9fd4bae1ab2dca5d9641deeee",
+    "lab/mcp.py": "86b9e2305c29d666aa196365ba5e2f68c06d13786476bd15bc2c967913edd0ab",
+    "lab/evals.py": "159a69950356ceb58c856a3786a08dcd00b50d61064c65a43e707125cc128a6e",
+    "lab/analysis.py": "0690d1d2af77ab03288bb27e7d38d0faeaf72b3b37e541b83c8c779e33d9b59f",
+    "lab/files.py": "c2e3efb97e8831af287adfa61ac67a40ac4b0d6e063604fa683faa2d42da8666",
+    "src/agent/AgentRuntime.kt": "8dd77af184b94235f674e0cfa2ef7ead818f9137a717148a7fcd62e7dccccda2",
+    "src/agent/CodexModel.kt": "5f90faaceb9e87b79f7cc7279b24131790e2f31616e4a187a05333bc6c122518",
+    "src/agent/Journal.kt": "6420684d0dcbbce7adf0bb37ce80841a33edc089c2d61be8c0b922ed289cd226",
+    "src/agent/Json.kt": "44f27fa0088e7be40a8defefa9b4b5db2e914398a1c0c9f17d2912e3cbc35c91",
+    "src/agent/LocalMongo.kt": "aa50d615377d3f07b7ec4bc0f97c878c8ec0a6269bacc68d038be974e01fa5fa",
+    "src/agent/Main.kt": "4f25430a8b89796c7f7de8337985fd50ee9fc2d43b390d97ca3ebf76f9f44e8e",
+    "src/agent/Model.kt": "7ee2845a25417070be2ff106afa53bf646e0933b214227c5190b8398b16e1c71",
+    "src/agent/Policy.kt": "cd3dc67d37b94ba71ec07fa21f4cc6184fbc64b22ea18b293c431b9aca0b62c6",
+    "src/agent/ProcessRunner.kt": "1746221f65114b2c6b9a72c397da40a9f0d44aa015830dc7b4e87be56b0034d6",
+    "src/agent/Prompts.kt": "0f3127d5c02448e6672ff4eb8693442e092fa49c3e024c2aa9448f77d66e3302",
+    "src/agent/Store.kt": "95d2f30ff3309ab0b0adad035c89076929dcad024f61a6129e82306794277d0c",
+    "src/agent/Tools.kt": "729c9b249f7b22d9e5bb252272a5d07dad2182442762451c15fe91b8bcc8ba90",
+    "src/agent/Wire.kt": "0a99bfbe4ab0459af5d3ab1614a2c5599266583644bd22beecc6166d60e19af2",
+    "src/domain/ExecutionMode.kt": "233e9bd62be635e044eb18773a9b029d77c527dd3616635b967d66151f5046d3",
+    "src/domain/RunPhase.kt": "e338f0ab923c8620a018edbb70dbb0aeff146ef8cdbd8497df5a7b54e74a21a7",
+    "src/domain/RunStatus.kt": "61c86f3b4b082b9894bf7bc7a762f8a56961ac218901257388e6fa6712a76c2c",
+    "src/entity/AgentRun.kt": "507a2d56fa379d3ae7c511981c1bf98d218d78f7880c2a296a961d8e39f381d8",
+    "src/entity/Plan.kt": "8af187c0a1430f7fe200a89bbf3671a59eeacbe8597e57af4bd10879b34c9b66",
+    "src/entity/ToolCall.kt": "ddefecb37b36697b794d09e72145729cfc6e9d0bc8ef51cd4cc215d8c882cead",
+    "build.gradle.kts": "35969067b89e3c6082ee9213505dcdaa2108e5705cbeef4ec8db47aecd7cf56c"
+  }
+}

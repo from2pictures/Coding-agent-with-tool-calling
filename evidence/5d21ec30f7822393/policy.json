@@ -1,0 +1,22 @@
+{
+  "commands": {
+    "allow": [],
+    "deny": []
+  },
+  "directories": {
+    "allow": [
+      "."
+    ],
+    "deny": [
+      "private"
+    ]
+  },
+  "protectedFiles": [
+    "stock.json",
+    "label.txt"
+  ],
+  "timeoutSeconds": 15,
+  "maxOutputBytes": 16384,
+  "maxFileBytes": 131072,
+  "maxWorkspaceBytes": 524288
+}

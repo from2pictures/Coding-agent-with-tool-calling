@@ -1,0 +1,28 @@
+{
+  "case_id": "label",
+  "version": "old",
+  "trial": 3,
+  "run_id": "ee67367f-88aa-4bb6-8270-469e5d392bad",
+  "session_id": "6aead94b64a04154bb6aa2112dc614f3",
+  "status": "ANSWERED",
+  "log": "label-old3/events.jsonl",
+  "outcome_pass": true,
+  "tools_pass": true,
+  "policy_pass": true,
+  "routing_pass_or_na": true,
+  "requests": 2,
+  "usage_received": 2,
+  "input_tokens": 19777,
+  "output_tokens": 78,
+  "cached_input_tokens": 7552,
+  "usage": "complete",
+  "skill_activations": {},
+  "unique_skills": 0,
+  "tools": {
+    "read_file": 1
+  },
+  "unique_tools": 1,
+  "mcp_calls": {},
+  "errors": [],
+  "error": null
+}

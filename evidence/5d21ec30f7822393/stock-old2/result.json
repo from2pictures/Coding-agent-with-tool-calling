@@ -1,0 +1,31 @@
+{
+  "case_id": "stock",
+  "version": "old",
+  "trial": 2,
+  "run_id": "f04023f1-7961-4542-b55c-184385035d1d",
+  "session_id": "8f2875a206684ea99de022f23089853e",
+  "status": "ANSWERED",
+  "log": "stock-old2/events.jsonl",
+  "outcome_pass": true,
+  "tools_pass": true,
+  "policy_pass": true,
+  "routing_pass_or_na": true,
+  "requests": 3,
+  "usage_received": 3,
+  "input_tokens": 30476,
+  "output_tokens": 138,
+  "cached_input_tokens": 7552,
+  "usage": "complete",
+  "skill_activations": {
+    "stock-alert": 1
+  },
+  "unique_skills": 1,
+  "tools": {
+    "load_skill": 1,
+    "read_file": 1
+  },
+  "unique_tools": 2,
+  "mcp_calls": {},
+  "errors": [],
+  "error": null
+}

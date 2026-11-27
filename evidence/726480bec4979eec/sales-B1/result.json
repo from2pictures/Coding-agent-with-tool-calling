@@ -1,0 +1,33 @@
+{
+  "case_id": "sales",
+  "version": "B",
+  "trial": 1,
+  "run_id": "f173989a-e78d-43a9-8664-fe7d19d664f4",
+  "session_id": "93773c5a95cd408d9f89f46a8ec7fc9d",
+  "status": "ANSWERED",
+  "log": "sales-B1/events.jsonl",
+  "outcome_pass": true,
+  "tools_pass": true,
+  "policy_pass": true,
+  "routing_pass_or_na": true,
+  "requests": 3,
+  "usage_received": 3,
+  "input_tokens": 30574,
+  "output_tokens": 124,
+  "cached_input_tokens": 0,
+  "usage": "complete",
+  "skill_activations": {
+    "net-sales": 1
+  },
+  "unique_skills": 1,
+  "tools": {
+    "load_skill": 1,
+    "mcp__ledger__payments": 1
+  },
+  "unique_tools": 2,
+  "mcp_calls": {
+    "mcp__ledger__payments": 1
+  },
+  "errors": [],
+  "error": null
+}

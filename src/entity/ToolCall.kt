@@ -9,7 +9,8 @@ data class Message(
     val role: String = "",
     val content: String = "",
     val calls: List<ProposedCall> = emptyList(),
-    val callId: String? = null
+    val callId: String? = null,
+    val usage: Map<String, Long>? = null
 )
 enum class CallState { QUEUED, INVALID_BATCH, STARTED, DONE }
 enum class AttemptState { STARTED, DONE, UNKNOWN }

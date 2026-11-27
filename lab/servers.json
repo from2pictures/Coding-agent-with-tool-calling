@@ -1,0 +1,1 @@
+{"ledger":{"command":["{python}","-I","{root}/lab/ledger.py"],"allow":["payments"],"timeout":5}}
