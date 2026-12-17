@@ -7,6 +7,7 @@ from . import app
 from .analysis import doctor
 from .files import HOME, ROOT, read
 from .market import Market
+from .runtime import scrub
 
 def serve(port):
     token = secrets.token_urlsafe()
@@ -22,15 +23,15 @@ def serve(port):
             try:
                 fn()
             except Exception as error:
-                job["error"] = str(error)
+                job["error"] = scrub(str(error))
             finally:
                 job.update(busy=False, pending=None)
         threading.Thread(target=work,daemon=True).start()
-    def approve(data):
+    def approve(session, data):
         key = secrets.token_hex(12)
         signal = threading.Event()
         answers[key] = [signal,False]
-        job["pending"] = dict(id=key, action=data)
+        job["pending"] = dict(id=key, session=session, action=data)
         try:
             signal.wait(300)
             return answers[key][1]
@@ -93,7 +94,7 @@ def serve(port):
                     slot = answers[d["id"]]
                     slot[1] = d["allow"] is True
                     slot[0].set()
-                elif op=="chat": start(lambda:app.chat(d["id"],d["text"],approve))
+                elif op=="chat": start(lambda:app.chat(d["id"],d["text"],lambda data:approve(d["id"],data)))
                 elif op=="settings": start(lambda:app.configure(d["settings"]))
                 elif op=="refresh": start(app.refresh)
                 elif op=="rollback": start(lambda:app.rollback(d["name"]))

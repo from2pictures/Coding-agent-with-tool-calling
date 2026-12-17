@@ -23,7 +23,15 @@ def catalog(source):
     rows = read(manifest)
     if not isinstance(rows, list):
         raise ValueError("Каталог недоступен")
-    return {row["name"]: row for row in rows}
+    entries = {}
+    for row in rows:
+        if (not isinstance(row, dict) or
+                not all(isinstance(row.get(k), str) and row[k].strip() for k in ("name", "description", "path", "hash")) or
+                not SKU.fullmatch(row["name"]) or row["name"] in entries or
+                type(row.get("version")) is not int or row["version"] < 1):
+            raise ValueError("Некорректная запись каталога")
+        entries[row["name"]] = row
+    return entries
 
 
 def fetch(source, name):
@@ -87,7 +95,7 @@ class Market:
                 return new
             log("market_check", dict(source=source, new=self.change(discover)))
             for name, old in self.state()["installed"].items():
-                if name not in rows or rows[name]["hash"] == old["hash"]:
+                if name not in rows or rows[name]["version"] <= old["version"] or rows[name]["hash"] == old["hash"]:
                     continue
                 key = old["hash"] + "-" + rows[name]["hash"]
                 log("candidate", dict(name=name, old=old["hash"], new=rows[name]["hash"]))

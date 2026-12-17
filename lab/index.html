@@ -33,7 +33,7 @@ fieldset{border:0;padding:0;margin:0}section[hidden]{display:none}.num{font-size
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const pretty=x=>'<pre>'+esc(JSON.stringify(x,null,2))+'</pre>', detail=(label,x)=>'<details><summary>'+esc(label)+'</summary>'+pretty(x)+'</details>'
 const labels={chat:'Диалог',catalog:'Подключения',diagnostics:'Доктор',evals:'Оценка'}
-let selected=localStorage.dialog||'', tab='chat', previous='', settingsKey='', sessionKey='', marketKey='', state={}, view={}
+let selected=localStorage.dialog||'', tab='chat', previous='', settingsKey='', sessionKey='', marketKey='', state={}
 async function get(url){const r=await fetch(url);if(!r.ok)throw Error(await r.text());return r.json()}
 async function act(action,data={}){const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':'$TOKEN'},body:JSON.stringify({action,...data})});if(!r.ok)throw Error(await r.text());return r.json()}
 function show(name){tab=name;$('title').textContent=labels[name];Object.keys(labels).forEach(k=>{$(k).hidden=k!==name;$('tab-'+k).className=k===name?'active':''})}
@@ -67,8 +67,18 @@ function render(s){
  const options=JSON.stringify(s.sessions);if(options!==previous){previous=options;$('sessions').innerHTML=s.sessions.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.title)+'</option>').join('')}
  if(!s.sessions.some(v=>v.id===selected))selected=s.sessions[0]?.id||'';$('sessions').value=selected
  $('send').disabled=s.busy;$('status').textContent=s.busy?'Выполняется запрос…':'Готов к работе'
- $('approval').innerHTML=s.pending?'<h3>Разрешить действие?</h3>'+pretty(s.pending.action)+'<button data-allow="1">Разрешить</button> <button data-allow="0">Отклонить</button>':''
- $('reports').innerHTML=s.reports.map(k=>'<div class="row"><a href="/report?id='+esc(k)+'&file=report.md" target="_blank">Отчёт '+esc(k)+'</a><button data-trials="'+esc(k)+'">Попытки и журналы</button></div>').join('')
+ const pending=s.pending?.session===selected?s.pending:null
+ const approval=$('approval'), id=pending?.id||''
+ if(approval.dataset.id!==id){
+   approval.dataset.id=id
+   approval.innerHTML=pending?'<h3>Разрешить действие?</h3>'+pretty(pending.action)+'<button data-allow="1">Разрешить</button> <button data-allow="0">Отклонить</button>':''
+ }
+ if(s.pending&&!pending)$('status').textContent='Подтверждение ожидается в другом диалоге'
+ const reports=$('reports'), ids=JSON.stringify(s.reports)
+ if(reports.dataset.ids!==ids){
+   reports.dataset.ids=ids
+   reports.innerHTML=s.reports.map(k=>'<div class="row"><a href="/report?id='+esc(k)+'&file=report.md" target="_blank">Отчёт '+esc(k)+'</a><button data-trials="'+esc(k)+'">Попытки и журналы</button></div>').join('')
+ }
  if(s.error)$('notice').textContent=s.error
 }
 function renderSession(v){
@@ -81,7 +91,19 @@ function renderSession(v){
  $('findings').innerHTML=d.findings.map(f=>detail(f.interpretation,f)).join('')||'По правилам доктора проблем не обнаружено.'
  $('runs').innerHTML=Object.entries(d.runs).map(([id,x])=>detail(id.slice(0,8)+' · '+x.requests+' запросов',x)).join('')
 }
-async function poll(){state=await get('/state');render(state);if(selected){view=await get('/session?id='+selected);const key=selected+':'+view.events.length;if(key!==sessionKey){sessionKey=key;renderSession(view)}}}
+let pollNumber=0
+async function poll(){
+ const number=++pollNumber, next=await get('/state')
+ if(number!==pollNumber)return
+ state=next
+ render(state)
+ const id=selected
+ if(!id)return
+ const session=await get('/session?id='+id)
+ if(number!==pollNumber||id!==selected)return
+ const key=id+':'+session.events.length
+ if(key!==sessionKey){sessionKey=key;renderSession(session)}
+}
 async function guard(fn){try{$('notice').textContent='';await fn();await poll()}catch(e){$('notice').textContent=e.message}}
 $('sessions').onchange=()=>guard(async()=>{selected=$('sessions').value;localStorage.dialog=selected})
 $('new').onclick=()=>guard(async()=>{selected=await act('new');localStorage.dialog=selected})
@@ -102,6 +124,6 @@ async function showTrials(id){
  const links=trials.map(r=>'<div class="row"><a target="_blank" href="'+url+encodeURIComponent(r.log)+'">'+esc(r.case_id)+' · '+esc(r.version)+esc(r.trial)+'</a><span>Отчёт '+(r.outcome_pass?'✓':'✗')+' · маршрут '+esc(r.routing_pass_or_na)+' · MCP '+Object.values(r.mcp_calls).reduce((a,b)=>a+b,0)+'</span></div>').join('')
  $('trial-table').innerHTML=heading+groups+'<h3>Попытки</h3>'+links
 }
-document.addEventListener('click',e=>{const d=e.target.dataset;if(d.trials)guard(()=>showTrials(d.trials));if(d.install)guard(()=>act('install',{name:d.install}));if(d.rollback)guard(()=>act('rollback',{name:d.rollback}));if(d.allow!==undefined&&state.pending)guard(()=>act('approve',{id:state.pending.id,allow:d.allow==='1'}))})
+document.addEventListener('click',e=>{const d=e.target.dataset;if(d.trials)guard(()=>showTrials(d.trials));if(d.install)guard(()=>act('install',{name:d.install}));if(d.rollback)guard(()=>act('rollback',{name:d.rollback}));if(d.allow!==undefined&&state.pending?.session===selected)guard(()=>act('approve',{id:state.pending.id,allow:d.allow==='1'}))})
 async function tick(){try{await poll()}catch(e){$('notice').textContent=e.message}setTimeout(tick,900)}tick()
 </script></html>

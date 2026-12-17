@@ -5,7 +5,7 @@ from .analysis import doctor
 from .evals import baseline, compare, prepare
 from .files import HOME, ROOT, locked, read, save
 from .market import MARKET, Market, catalog
-from .runtime import DATA, SERVERS, event_log, events, request, run, settings
+from .runtime import DATA, SERVERS, event_log, events, request, run, scrub, settings
 
 
 def session_dir(key):
@@ -50,7 +50,7 @@ def chat(key, task, approve, notify=lambda e:None):
         config = settings()
         record = read(folder / "session.json")
         if not history:
-            record["title"] = task[:64]
+            record["title"] = scrub(task)[:64]
         save(folder / "session.json", record)
         log = maintenance_log()
         skills = market.snapshot(config["disabled"], lambda reason: log("skill_error",dict(error=reason)))

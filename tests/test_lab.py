@@ -5,10 +5,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from lab import market, runtime
+from lab import app, evals, market, runtime
 from lab.analysis import doctor, metrics
 from lab.evals import CASES, check, decision
 from lab.files import read, save
+from lab.verify import verify
 
 
 class MarketTest(unittest.TestCase):
@@ -68,8 +69,36 @@ class MarketTest(unittest.TestCase):
         self.assertEqual(self.logs[-1][0], "market_error")
         self.assertEqual(self.market.snapshot()["net-sales"], old)
 
+    def test_older_catalog_and_malformed_rows_preserve_installed_copy(self):
+        current = self.market.install("v2", "net-sales")
+        self.refresh(source="v1")
+        self.assertEqual([kind for kind, _ in self.logs], ["market_check"])
+        save(self.catalog / "v2.json", [None])
+        self.refresh()
+        self.assertEqual(self.logs[-1][0], "market_error")
+        self.assertEqual(self.market.snapshot()["net-sales"], current)
+
 
 class JournalTest(unittest.TestCase):
+    def test_resume_skips_saved_trials_and_verify_detects_changed_answer(self):
+        def fake_run(task, ws, folder, session, *args, **kwargs):
+            log = runtime.event_log(folder / "events.jsonl", session, session)
+            log("user", {"text":task})
+            log("finished", {"status":"ANSWERED","text":"{}"})
+            save(folder / "report.json", {})
+        with tempfile.TemporaryDirectory() as directory, patch.object(evals, "run", side_effect=fake_run) as run:
+            path, rows = evals.evaluate({"A":None, "B":{}}, directory)
+            self.assertEqual(verify(path), 30)
+            run.reset_mock()
+            self.assertEqual(evals.evaluate({"A":None, "B":{}}, directory)[0], path)
+            run.assert_not_called()
+            journal = path / rows[0]["log"]
+            events = runtime.events(journal)
+            events[-1]["data"]["text"] = '{"changed":true}'
+            journal.write_text("".join(json.dumps(e) + "\n" for e in events))
+            with self.assertRaisesRegex(ValueError, "Финальный ответ"):
+                verify(path)
+
     def test_missing_usage_and_real_zero_are_distinct(self):
         one = [{"type":"model_call", "data":{}}, {"type":"usage", "data":{}}]
         measured = [{"type":"model_call", "data":{}}, {"type":"usage", "data":{"input_tokens":42,"output_tokens":0}}]
@@ -103,6 +132,42 @@ class JournalTest(unittest.TestCase):
 
 
 class RuntimeTest(unittest.TestCase):
+    def test_secrets_are_hidden_in_title_journal_and_report(self):
+        secret = "Bearer " + "x" * 70
+        reply = dict(role="assistant", content=json.dumps({"value":secret}), calls=[])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "HOME", Path(tmp)), \
+                patch.object(app, "Market", return_value=market.Market(Path(tmp))), \
+                patch.object(app, "settings", return_value={**runtime.DEFAULT, "servers":[]}), \
+                patch.object(runtime, "bridge", return_value=reply), \
+                patch.object(app, "run", side_effect=lambda *args:runtime.run(*args, model="bridge")):
+            key = app.new_session()
+            final = app.chat(key, secret, lambda _:False)
+            self.assertEqual(json.loads(final["text"]), {"value":"[скрыто]"})
+            folder = app.session_dir(key)
+            self.assertEqual(read(folder / "session.json")["title"], "[скрыто]")
+            self.assertEqual(read(next(folder.glob("runs/*/report.json"))), {"value":"[скрыто]"})
+            self.assertNotIn("x"*12, json.dumps(app.journal(key)))
+
+    def test_install_cannot_reactivate_disabled_skill(self):
+        config = {**runtime.DEFAULT, "servers":[], "disabled":["net-sales"]}
+        calls = [dict(id="1",name="install_skill",arguments='{"name":"net-sales"}')]
+        responses = [dict(role="assistant",content="",calls=calls),dict(role="assistant",content="Готово",calls=[])]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(runtime,"bridge",side_effect=responses):
+            folder = Path(tmp).resolve()
+            store = market.Market(folder)
+            store.install("v1","net-sales")
+            ws = folder / "workspace"
+            ws.mkdir()
+            runtime.run("Установи net-sales",ws,folder,"test",config,{},None,lambda _:True,market=store,model="bridge")
+            rows = runtime.events(folder / "events.jsonl")
+            self.assertNotIn("skill_installed", [e["type"] for e in rows])
+            self.assertIn("Скилл отключён в настройках", metrics(rows)["errors"])
+
+    def test_mcp_can_accept_name_as_an_argument(self):
+        with patch.object(runtime, "request") as request:
+            runtime.call_mcp({}, [], "lookup", name="item")
+            request.assert_called_once_with({}, [], "lookup", {"name":"item"})
+
     def test_mcp_calls_and_policy_rejections_return_to_model_and_journal(self):
         interactions = iter([("mcp__ledger__audit", {}),("mcp__ledger__payments", {}),None])
         prompts = []
@@ -118,7 +183,10 @@ class RuntimeTest(unittest.TestCase):
             final = runtime.run("Прочитай реестр", ws, folder, "test", runtime.DEFAULT,
                                 None, None, lambda _:self.fail("unexpected approval"), model="bridge")
             self.assertEqual(final["status"], "ANSWERED")
-            results = [r["data"]["result"] for r in runtime.events(folder/"events.jsonl") if r["type"]=="tool_result"]
+            rows = runtime.events(folder/"events.jsonl")
+            results = [r["data"]["result"] for r in rows if r["type"]=="tool_result"]
+        self.assertEqual(metrics(rows)["mcp_calls"], {"mcp__ledger__payments":1})
+        self.assertEqual(len(doctor(rows)["findings"]), 1)
         self.assertNotIn("mcp__ledger__audit", [t["name"] for t in prompts[0]["tools"]])
         self.assertNotIn("load_skill", [t["name"] for t in prompts[0]["tools"]])
         self.assertIn("Unknown tool", results[0]["output"])

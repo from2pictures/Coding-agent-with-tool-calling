@@ -28,7 +28,7 @@ def scrub(value):
     for key in ("CODEX_API_KEY", "OPENAI_API_KEY"):
         secret = os.environ.get(key)
         if secret:
-            text = text.replace(json.dumps(secret)[1:-1], "[скрыто]")
+            text = text.replace(json.dumps(secret, ensure_ascii=False)[1:-1], "[скрыто]")
     return json.loads(re.sub(r"(?:sk-[A-Za-z0-9_-]{12,}|Bearer [A-Za-z0-9._~-]{12,})", "[скрыто]", text))
 
 
@@ -73,7 +73,7 @@ def spec(name, description, field=None):
                 required=list(fields), additionalProperties=False))
 
 
-def call_mcp(endpoint, feed, name, **args):
+def call_mcp(endpoint, feed, name, /, **args):
     return request(endpoint, feed, name, args)
 
 
@@ -91,6 +91,10 @@ def run(task, workspace, folder, session, config, skills, feed, approve, history
         log("skill_loaded", dict(name=name, hash=pkg["hash"]))
         return pkg["text"]
     def install(name):
+        if name in config["disabled"]:
+            raise ValueError("Скилл отключён в настройках")
+        if name in pinned:
+            return "Скилл уже установлен."
         pinned[name] = market.install(config["source"], name)
         log("skill_installed", {k:v for k,v in pinned[name].items() if k != "text"})
         return "Установлен. Полные инструкции доступны через load_skill."
@@ -131,7 +135,11 @@ def run(task, workspace, folder, session, config, skills, feed, approve, history
             kind, data = msg["type"], msg["data"]
             if kind == "dispatch":
                 try:
-                    value = handlers[data["name"]](**json.loads(data["arguments"]))
+                    handler = handlers[data["name"]]
+                    arguments = json.loads(data["arguments"])
+                    if data["name"].startswith("mcp__"):
+                        log("mcp_call", data)
+                    value = handler(**arguments)
                     send(dict(ok=True, output=value))
                 except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
                     send(dict(ok=False, output=str(error)))
@@ -140,7 +148,7 @@ def run(task, workspace, folder, session, config, skills, feed, approve, history
                 send(bridge(data, run_id))
             elif kind == "approval":
                 log(kind, data)
-                allow = approve(data)
+                allow = approve(scrub(data))
                 log("decision", dict(allow=allow))
                 send(dict(allow=allow))
             elif kind == "finished":
@@ -158,6 +166,7 @@ def run(task, workspace, folder, session, config, skills, feed, approve, history
         if proc.poll() is None:
             proc.terminate()
         proc.wait()
+    final = scrub(final)
     log("finished", final)
     if final["status"] in ("ANSWERED", "COMPLETED"):
         try:

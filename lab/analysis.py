@@ -2,11 +2,21 @@ import json
 from collections import Counter, defaultdict
 
 
+def mcp_result(event):
+    if event["type"] != "tool_result" or not event["data"]["name"].startswith("mcp__"):
+        return False
+    result = event["data"]["result"]
+    return result["ok"] or not result["output"].startswith(("Rejected:", "Permission denied:", "Protocol error:"))
+
+
 def metrics(rows):
     types = Counter(e["type"] for e in rows)
     def frequency(kind):
         return Counter(e["data"]["name"] for e in rows if e["type"] == kind)
     tools = frequency("tool_call")
+    dispatched = {e["run_id"] for e in rows if e["type"] == "mcp_call"}
+    mcp = frequency("mcp_call")
+    mcp.update(e["data"]["name"] for e in rows if mcp_result(e) and e.get("run_id") not in dispatched)
     usage = [e["data"] for e in rows if e["type"] == "usage"]
     skills = frequency("skill_loaded")
     def tokens(key):
@@ -18,7 +28,7 @@ def metrics(rows):
                 cached_input_tokens=tokens("cached_input_tokens"),
                 usage="complete" if complete else "partial" if any(usage) else "unknown", skill_activations=skills,
                 unique_skills=len(skills), tools=tools, unique_tools=len(tools),
-                mcp_calls={k:v for k,v in tools.items() if k.startswith("mcp__")},
+                mcp_calls=dict(mcp),
                 errors=[e["data"]["result"]["output"] for e in rows if e["type"] == "tool_result" and not e["data"]["result"]["ok"]])
 
 
@@ -45,7 +55,7 @@ def doctor(rows):
             if any(x["type"] == "finished" for x in after) and not any(x["type"] == "tool_call" and x["data"]["name"] not in ("load_skill","finish_task","submit_plan") for x in after):
                 finding([e, after[-1]], "После загрузки инструкции до конца запуска не наблюдалось предметных вызовов. Данные могли быть получены раньше.", "Сверь порядок загрузки скилла и чтения источника с инструкцией.")
         for e in group:
-            if e["type"] == "tool_result" and not e["data"]["result"]["ok"] and e["data"]["name"].startswith("mcp__"):
+            if mcp_result(e) and not e["data"]["result"]["ok"]:
                 finding([e], f"Источник вернул ошибку при вызове {e['data']['name']}.", "Проверь доступность источника по журналу MCP и повтори запрос после восстановления.")
     return dict(session=metrics(rows), runs={k:metrics(v) for k,v in by_run.items()}, findings=findings,
                 doctor_usage=dict(requests=0, input_tokens=0, output_tokens=0),
